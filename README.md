@@ -91,24 +91,6 @@ curl -i -X POST http://localhost:3000/v1/appareils/a-1203/interventions \
 | 8 | 2 points d'entrée implémentés, validés par le contrat | `src/app.js` |
 | 9 | `openapi.yaml` et `.spectral.yaml` à la racine, commités | ✔ |
 
-## La question de la revue, transposée
-
-> « L'appli mobile reçoit **422** sur `POST /appareils/{id}/interventions` : que lit-elle dans la réponse, et où est-ce décrit dans le contrat ? »
-
-Elle reçoit `Content-Type: application/problem+json`. Elle **teste `type`** pour savoir quelle règle a refusé la demande :
-
-```json
-{
-  "type": "https://api.thermodoc.example/problemes/piece-incompatible",
-  "title": "Pièce incompatible avec cet appareil",
-  "status": 422,
-  "detail": "1 pièce(s) ne conviennent pas à l'appareil a-1203.",
-  "errors": [{ "pointer": "#/piecesChangees/0", "detail": "pièce incompatible avec le modèle m-57" }]
-}
-```
-
-`errors[].pointer` lui dit quel champ du formulaire surligner. C'est décrit dans le contrat à la ligne `"422": $ref: '#/components/responses/InterventionRefusee'` de l'opération `declarerIntervention`. Cette réponse pointe vers le schéma `Probleme`, et ses deux exemples (`piece-incompatible`, `date-future`) donnent les deux `type` possibles. Une erreur de **forme** (un champ manquant, un type inconnu) donne 400 `requete-invalide`, pas 422.
-
 ## Conception de la journée 1
 
 Archivée dans [`conception/`](conception/) : fiche projet, ressources, URI, table des points d'entrée et rendu PDF.
