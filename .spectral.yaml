@@ -1,0 +1,43 @@
+# .spectral.yaml, à la racine du dépôt : npx @stoplight/spectral-cli lint openapi.yaml
+extends: ["spectral:oas"]
+
+rules:
+  # Règle du cours (journée 2, diapo 41)
+  path-kebab-case:
+    description: Les chemins sont en minuscules, avec des tirets
+    severity: error
+    given: "$.paths[*]~"
+    then:
+      function: pattern
+      functionOptions:
+        match: "^(/([a-z0-9-]+|\\{[a-z_]+\\}))+$"
+
+  # Règle maison : l'erreur que Spectral ne voit pas seul (diapo 31, erreur n°5)
+  erreurs-en-problem-json:
+    description: Toute réponse 4xx ou 5xx est en application/problem+json (RFC 9457)
+    message: "{{description}} : {{path}}"
+    severity: error
+    given: "$.paths.*.*.responses[?(@property.match(/^(4|5)/))].content"
+    then:
+      - field: "application/problem+json"
+        function: truthy
+      - field: "application/json"
+        function: falsy
+
+  # Règle maison : une création annonce l'adresse de la ressource créée
+  creation-avec-location:
+    description: Une réponse 201 décrit l'en-tête Location
+    severity: error
+    given: "$.paths.*.*.responses['201']"
+    then:
+      field: "headers.Location"
+      function: truthy
+
+  # Règle maison : chaque corps de requête a au moins un exemple
+  corps-avec-exemple:
+    description: Chaque corps de requête a un exemple (affiché par la doc, renvoyé par le mock)
+    severity: warn
+    given: "$.paths.*.*.requestBody.content.*"
+    then:
+      field: "examples"
+      function: truthy
