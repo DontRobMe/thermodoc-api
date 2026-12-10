@@ -1,0 +1,2469 @@
+# Contrat OpenAPI de ThermoDoc (design-first). Source de vérité : si le code dit autre chose, le code a tort.
+openapi: 3.1.0
+info:
+  title: API ThermoDoc
+  version: 1.0.0
+  summary: Documentation et dépannage des chaudières et pompes à chaleur
+  description: |-
+    ThermoDoc permet aux chauffagistes et aux particuliers de trouver la notice, la signification d'un code panne et les pièces détachées d'une chaudière ou d'une pompe à chaleur, et garde l'historique des interventions sur chaque appareil.
+
+    **Clients :** site web (particuliers, administrateur), application mobile (chauffagistes), thermostat connecté, grossiste partenaire.
+
+    **Erreurs :** toutes au format `application/problem+json` (RFC 9457). 400 = requête illisible ou hors contrat ; 409 = conflit avec l'état actuel ; 422 = requête conforme mais refusée par une règle métier.
+
+    **Conventions :** JSON en camelCase, identifiants en chaînes, dates ISO 8601 avec fuseau, listes `{elements, pagination}` avec 100 éléments par page au plus.
+
+    **Sécurité :** les colonnes « Qui » sont décrites dans le texte ; `securitySchemes` sera rempli à la journée 3.
+  contact:
+    name: Équipe API ThermoDoc
+    email: api@thermodoc.example
+servers:
+- url: https://api.thermodoc.example/v1
+  description: Production (fictive)
+- url: http://localhost:3000/v1
+  description: 'Développement : le vrai backend'
+- url: http://localhost:4010
+  description: Mock Prism, pour développer sans backend
+tags:
+- name: Marques
+  description: Fabricants
+- name: Modèles
+  description: Catalogue des chaudières et pompes à chaleur
+- name: Documents
+  description: Notices et schémas, publics ou professionnels
+- name: Codes panne
+  description: Diagnostic des pannes
+- name: Pièces
+  description: Pièces détachées et compatibilités (lues par le grossiste partenaire)
+- name: Appareils
+  description: Appareils installés chez les clients
+- name: Interventions
+  description: Historique d'entretien et de réparation
+- name: Alertes
+  description: Codes panne envoyés par les thermostats connectés
+- name: Utilisateurs
+  description: Comptes et validation des chauffagistes
+paths:
+  /marques:
+    get:
+      operationId: listerMarques
+      summary: Lister les marques
+      tags:
+      - Marques
+      description: '**Qui :** tous (contrôlé à partir de la journée 3).'
+      parameters:
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/Limite'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageDeMarque'
+              example:
+                elements:
+                - id: mq-3
+                  nom: Saunier Duval
+                - id: mq-5
+                  nom: Daikin
+                pagination:
+                  page: 1
+                  limit: 20
+                  total: 2
+                liens:
+                  self:
+                    href: /v1/marques?page=1&limit=20
+        '400':
+          $ref: '#/components/responses/RequeteInvalide'
+    post:
+      operationId: creerMarque
+      summary: Ajouter une marque
+      tags:
+      - Marques
+      description: '**Qui :** administrateur (contrôlé à partir de la journée 3).'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NouvelleMarque'
+            examples:
+              atlantic:
+                summary: Ajouter la marque Atlantic
+                value:
+                  nom: Atlantic
+      responses:
+        '201':
+          description: Créé ; l'en-tête Location donne l'adresse de la nouvelle ressource
+          headers:
+            Location:
+              description: URI de la ressource créée
+              required: true
+              schema:
+                type: string
+                format: uri-reference
+              example: /v1/marques/mq-9
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Marque'
+              example:
+                id: mq-9
+                nom: Atlantic
+        '400':
+          $ref: '#/components/responses/RequeteInvalide'
+        '401':
+          $ref: '#/components/responses/NonAuthentifie'
+        '403':
+          $ref: '#/components/responses/AccesRefuse'
+        '409':
+          $ref: '#/components/responses/RessourceExistante'
+        '415':
+          $ref: '#/components/responses/FormatNonSupporte'
+  /marques/{id}:
+    get:
+      operationId: lireMarque
+      summary: Consulter une marque
+      tags:
+      - Marques
+      description: '**Qui :** tous (contrôlé à partir de la journée 3).'
+      parameters:
+      - $ref: '#/components/parameters/IdMarque'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Marque'
+              example:
+                id: mq-3
+                nom: Saunier Duval
+                liens:
+                  modeles:
+                    href: /v1/modeles?marque=mq-3
+        '404':
+          $ref: '#/components/responses/Introuvable'
+  /modeles:
+    get:
+      operationId: rechercherModeles
+      summary: Rechercher des modèles
+      tags:
+      - Modèles
+      description: '**Qui :** tous, grossiste partenaire (contrôlé à partir de la journée 3).'
+      parameters:
+      - name: q
+        in: query
+        description: Texte cherché dans le nom et la gamme
+        schema:
+          type: string
+          minLength: 2
+          maxLength: 50
+        example: isotwin
+      - name: marque
+        in: query
+        description: Identifiant de marque
+        schema:
+          type: string
+        example: mq-3
+      - name: type
+        in: query
+        description: Type d'appareil
+        schema:
+          $ref: '#/components/schemas/TypeAppareil'
+      - name: tri
+        in: query
+        description: Champ de tri ; `-` = décroissant
+        schema:
+          type: string
+          enum:
+          - nom
+          - -nom
+          - gamme
+          - -gamme
+        example: nom
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/Limite'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageDeModele'
+              example:
+                elements:
+                - id: m-42
+                  marqueId: mq-3
+                  type: chaudiere-gaz
+                  nom: Isotwin 30
+                  gamme: Condens
+                pagination:
+                  page: 1
+                  limit: 20
+                  total: 1
+                liens:
+                  self:
+                    href: /v1/modeles?q=isotwin&type=chaudiere-gaz&page=1
+        '400':
+          $ref: '#/components/responses/RequeteInvalide'
+    post:
+      operationId: creerModele
+      summary: Ajouter un modèle
+      tags:
+      - Modèles
+      description: '**Qui :** administrateur (contrôlé à partir de la journée 3).'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NouveauModele'
+            examples:
+              altherma:
+                summary: Ajouter une pompe à chaleur Daikin
+                value:
+                  marqueId: mq-5
+                  type: pompe-a-chaleur
+                  nom: Altherma 3 H
+                  gamme: Air-eau
+      responses:
+        '201':
+          description: Créé ; l'en-tête Location donne l'adresse de la nouvelle ressource
+          headers:
+            Location:
+              description: URI de la ressource créée
+              required: true
+              schema:
+                type: string
+                format: uri-reference
+              example: /v1/modeles/m-57
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Modele'
+              example:
+                id: m-57
+                marqueId: mq-5
+                type: pompe-a-chaleur
+                nom: Altherma 3 H
+                gamme: Air-eau
+        '400':
+          $ref: '#/components/responses/RequeteInvalide'
+        '401':
+          $ref: '#/components/responses/NonAuthentifie'
+        '403':
+          $ref: '#/components/responses/AccesRefuse'
+        '409':
+          $ref: '#/components/responses/RessourceExistante'
+        '415':
+          $ref: '#/components/responses/FormatNonSupporte'
+        '422':
+          $ref: '#/components/responses/ReferenceInconnue'
+  /modeles/{id}:
+    get:
+      operationId: lireModele
+      summary: Consulter un modèle et ses liens
+      tags:
+      - Modèles
+      description: '**Qui :** tous, grossiste partenaire (contrôlé à partir de la journée 3).'
+      parameters:
+      - $ref: '#/components/parameters/IdModele'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Modele'
+              example:
+                id: m-42
+                marque:
+                  id: mq-3
+                  nom: Saunier Duval
+                type: chaudiere-gaz
+                nom: Isotwin 30
+                gamme: Condens
+                liens:
+                  self:
+                    href: /v1/modeles/m-42
+                  documents:
+                    href: /v1/modeles/m-42/documents
+                  pannes:
+                    href: /v1/modeles/m-42/pannes
+                  pieces:
+                    href: /v1/modeles/m-42/pieces
+        '404':
+          $ref: '#/components/responses/Introuvable'
+    patch:
+      operationId: modifierModele
+      summary: Modifier le nom ou la gamme
+      tags:
+      - Modèles
+      description: '**Qui :** administrateur (contrôlé à partir de la journée 3).'
+      parameters:
+      - $ref: '#/components/parameters/IdModele'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ModificationModele'
+            examples:
+              renommer:
+                summary: Corriger le nom du modèle
+                value:
+                  nom: Altherma 3 H HT
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Modele'
+              example:
+                id: m-57
+                marqueId: mq-5
+                type: pompe-a-chaleur
+                nom: Altherma 3 H HT
+                gamme: Air-eau
+        '400':
+          $ref: '#/components/responses/RequeteInvalide'
+        '401':
+          $ref: '#/components/responses/NonAuthentifie'
+        '403':
+          $ref: '#/components/responses/AccesRefuse'
+        '404':
+          $ref: '#/components/responses/Introuvable'
+        '415':
+          $ref: '#/components/responses/FormatNonSupporte'
+  /modeles/{id}/documents:
+    get:
+      operationId: listerDocuments
+      summary: Lister les documents d'un modèle
+      tags:
+      - Documents
+      description: |-
+        **Qui :** tous (contrôlé à partir de la journée 3).
+
+        Les documents professionnels apparaissent dans la liste, mais sans lien `fichier` pour un appelant qui n'y a pas accès.
+      parameters:
+      - $ref: '#/components/parameters/IdModele'
+      - name: type
+        in: query
+        description: Type de document
+        schema:
+          $ref: '#/components/schemas/TypeDocument'
+      - name: acces
+        in: query
+        description: Niveau d'accès
+        schema:
+          $ref: '#/components/schemas/NiveauAcces'
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/Limite'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageDeDocument'
+              example:
+                elements:
+                - id: d-310
+                  type: notice-utilisation
+                  titre: Notice d'utilisation Isotwin 30
+                  acces: public
+                  liens:
+                    self:
+                      href: /v1/documents/d-310
+                    fichier:
+                      href: /v1/documents/d-310
+                      type: application/pdf
+                - id: d-311
+                  type: schema-electrique
+                  titre: Schéma électrique Isotwin 30
+                  acces: professionnel
+                  liens:
+                    self:
+                      href: /v1/documents/d-311
+                pagination:
+                  page: 1
+                  limit: 20
+                  total: 2
+        '400':
+          $ref: '#/components/responses/RequeteInvalide'
+        '404':
+          $ref: '#/components/responses/Introuvable'
+    post:
+      operationId: ajouterDocument
+      summary: Ajouter un document PDF
+      tags:
+      - Documents
+      description: '**Qui :** administrateur (contrôlé à partir de la journée 3).'
+      parameters:
+      - $ref: '#/components/parameters/IdModele'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/NouveauDocument'
+            examples:
+              notice-installation:
+                summary: Notice d'installation réservée aux pros
+                value:
+                  fichier: (contenu du PDF)
+                  titre: Notice d'installation Isotwin 30
+                  type: notice-installation
+                  acces: professionnel
+            encoding:
+              fichier:
+                contentType: application/pdf
+      responses:
+        '201':
+          description: Créé ; l'en-tête Location donne l'adresse de la nouvelle ressource
+          headers:
+            Location:
+              description: URI de la ressource créée
+              required: true
+              schema:
+                type: string
+                format: uri-reference
+              example: /v1/documents/d-318
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Document'
+              example:
+                id: d-318
+                modeleId: m-42
+                type: notice-installation
+                titre: Notice d'installation Isotwin 30
+                acces: professionnel
+                tailleOctets: 2483120
+                ajouteLe: '2026-12-08T14:05:00+01:00'
+        '400':
+          $ref: '#/components/responses/RequeteInvalide'
+        '401':
+          $ref: '#/components/responses/NonAuthentifie'
+        '403':
+          $ref: '#/components/responses/AccesRefuse'
+        '404':
+          $ref: '#/components/responses/Introuvable'
+        '413':
+          $ref: '#/components/responses/FichierTropVolumineux'
+        '415':
+          $ref: '#/components/responses/FormatNonSupporte'
+  /documents/{id}:
+    get:
+      operationId: lireDocument
+      summary: Lire un document (JSON ou PDF)
+      tags:
+      - Documents
+      description: |-
+        **Qui :** tous ; chauffagiste validé si le document est professionnel (contrôlé à partir de la journée 3).
+
+        Négociation de contenu : `Accept: application/json` renvoie la description, `Accept: application/pdf` le fichier. Document professionnel : 401 sans connexion, 403 `acces-reserve-professionnel` si l'utilisateur connecté n'est pas un chauffagiste validé.
+      parameters:
+      - $ref: '#/components/parameters/IdDocument'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Document'
+              example:
+                id: d-311
+                modeleId: m-42
+                type: schema-electrique
+                titre: Schéma électrique Isotwin 30
+                acces: professionnel
+                tailleOctets: 1048576
+                ajouteLe: '2026-10-02T09:12:00+02:00'
+            application/pdf:
+              schema:
+                type: string
+                contentMediaType: application/pdf
+        '401':
+          $ref: '#/components/responses/NonAuthentifie'
+        '403':
+          $ref: '#/components/responses/AccesReserveProfessionnel'
+        '404':
+          $ref: '#/components/responses/Introuvable'
+        '406':
+          $ref: '#/components/responses/FormatNonDisponible'
+  /modeles/{id}/pannes:
+    get:
+      operationId: listerPannes
+      summary: Lister les codes panne d'un modèle
+      tags:
+      - Codes panne
+      description: '**Qui :** tous (contrôlé à partir de la journée 3).'
+      parameters:
+      - $ref: '#/components/parameters/IdModele'
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/Limite'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageDeCodePanne'
+              example:
+                elements:
+                - code: F22
+                  signification: Manque d'eau dans le circuit de chauffage
+                - code: F28
+                  signification: Défaut d'allumage au démarrage
+                pagination:
+                  page: 1
+                  limit: 20
+                  total: 2
+        '400':
+          $ref: '#/components/responses/RequeteInvalide'
+        '404':
+          $ref: '#/components/responses/Introuvable'
+    post:
+      operationId: creerPanne
+      summary: Ajouter un code panne
+      tags:
+      - Codes panne
+      description: '**Qui :** administrateur (contrôlé à partir de la journée 3).'
+      parameters:
+      - $ref: '#/components/parameters/IdModele'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NouveauCodePanne'
+            examples:
+              f75:
+                summary: Ajouter le code F75
+                value:
+                  code: F75
+                  signification: Défaut du capteur de pression
+                  causes:
+                  - Capteur de pression défectueux
+                  procedure:
+                  - Contrôler la pression du circuit
+                  - Remplacer le capteur
+      responses:
+        '201':
+          description: Créé ; l'en-tête Location donne l'adresse de la nouvelle ressource
+          headers:
+            Location:
+              description: URI de la ressource créée
+              required: true
+              schema:
+                type: string
+                format: uri-reference
+              example: /v1/modeles/m-42/pannes/F75
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodePanne'
+              example:
+                modeleId: m-42
+                code: F75
+                signification: Défaut du capteur de pression
+                causes:
+                - Capteur de pression défectueux
+                procedure:
+                - Contrôler la pression du circuit
+                - Remplacer le capteur
+        '400':
+          $ref: '#/components/responses/RequeteInvalide'
+        '401':
+          $ref: '#/components/responses/NonAuthentifie'
+        '403':
+          $ref: '#/components/responses/AccesRefuse'
+        '404':
+          $ref: '#/components/responses/Introuvable'
+        '409':
+          $ref: '#/components/responses/RessourceExistante'
+        '415':
+          $ref: '#/components/responses/FormatNonSupporte'
+  /modeles/{id}/pannes/{code}:
+    get:
+      operationId: diagnostiquerPanne
+      summary: Diagnostiquer un code panne
+      tags:
+      - Codes panne
+      description: |-
+        **Qui :** tous (contrôlé à partir de la journée 3).
+
+        Un code n'existe que dans un modèle : F28 n'a pas le même sens chez deux fabricants. **Implémenté.**
+      parameters:
+      - $ref: '#/components/parameters/IdModele'
+      - $ref: '#/components/parameters/CodePanne'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodePanne'
+              example:
+                modeleId: m-42
+                code: F28
+                signification: Défaut d'allumage au démarrage
+                causes:
+                - Robinet gaz fermé
+                - Électrode d'allumage encrassée
+                - Pression gaz insuffisante
+                procedure:
+                - Vérifier que le robinet gaz est ouvert
+                - Réarmer la chaudière
+                - Si le défaut persiste, contrôler l'électrode d'allumage
+                liens:
+                  pieces:
+                    href: /v1/modeles/m-42/pieces
+        '400':
+          $ref: '#/components/responses/RequeteInvalide'
+        '404':
+          $ref: '#/components/responses/CodePanneInconnu'
+  /modeles/{id}/pieces:
+    get:
+      operationId: listerPiecesCompatibles
+      summary: Lister les pièces compatibles
+      tags:
+      - Pièces
+      description: '**Qui :** tous, grossiste partenaire (contrôlé à partir de la journée 3).'
+      parameters:
+      - $ref: '#/components/parameters/IdModele'
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/Limite'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageDePiece'
+              example:
+                elements:
+                - id: p-77
+                  reference: S1006000
+                  nom: Électrode d'allumage
+                - id: p-81
+                  reference: S1074600
+                  nom: Capteur de pression
+                pagination:
+                  page: 1
+                  limit: 20
+                  total: 2
+        '400':
+          $ref: '#/components/responses/RequeteInvalide'
+        '404':
+          $ref: '#/components/responses/Introuvable'
+  /pieces/{id}:
+    get:
+      operationId: lirePiece
+      summary: Consulter une pièce
+      tags:
+      - Pièces
+      description: '**Qui :** tous, grossiste partenaire (contrôlé à partir de la journée 3).'
+      parameters:
+      - $ref: '#/components/parameters/IdPiece'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Piece'
+              example:
+                id: p-77
+                reference: S1006000
+                nom: Électrode d'allumage
+                modeleIds:
+                - m-42
+                - m-43
+        '404':
+          $ref: '#/components/responses/Introuvable'
+  /pieces:
+    post:
+      operationId: creerPiece
+      summary: Ajouter une pièce
+      tags:
+      - Pièces
+      description: '**Qui :** administrateur (contrôlé à partir de la journée 3).'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NouvellePiece'
+            examples:
+              vase-expansion:
+                summary: Ajouter un vase d'expansion
+                value:
+                  reference: S1023400
+                  nom: Vase d'expansion 8 L
+                  modeleIds:
+                  - m-42
+      responses:
+        '201':
+          description: Créé ; l'en-tête Location donne l'adresse de la nouvelle ressource
+          headers:
+            Location:
+              description: URI de la ressource créée
+              required: true
+              schema:
+                type: string
+                format: uri-reference
+              example: /v1/pieces/p-90
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Piece'
+              example:
+                id: p-90
+                reference: S1023400
+                nom: Vase d'expansion 8 L
+                modeleIds:
+                - m-42
+        '400':
+          $ref: '#/components/responses/RequeteInvalide'
+        '401':
+          $ref: '#/components/responses/NonAuthentifie'
+        '403':
+          $ref: '#/components/responses/AccesRefuse'
+        '409':
+          $ref: '#/components/responses/RessourceExistante'
+        '415':
+          $ref: '#/components/responses/FormatNonSupporte'
+        '422':
+          $ref: '#/components/responses/ReferenceInconnue'
+  /appareils:
+    get:
+      operationId: rechercherAppareils
+      summary: Retrouver un appareil (scan du QR code)
+      tags:
+      - Appareils
+      description: |-
+        **Qui :** chauffagiste (contrôlé à partir de la journée 3).
+
+        Un QR code inconnu renvoie **200 avec `elements: []`** : la recherche a réussi, elle n'a rien trouvé.
+      parameters:
+      - name: qr
+        in: query
+        description: Code lu sur le QR code
+        schema:
+          type: string
+          pattern: ^TD-[A-Z0-9]{6}$
+        example: TD-8F3K2Q
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/Limite'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageDeAppareil'
+              example:
+                elements:
+                - id: a-1187
+                  modeleId: m-42
+                  numeroSerie: '21304500100078'
+                  qr: TD-8F3K2Q
+                pagination:
+                  page: 1
+                  limit: 20
+                  total: 1
+        '400':
+          $ref: '#/components/responses/RequeteInvalide'
+        '401':
+          $ref: '#/components/responses/NonAuthentifie'
+        '403':
+          $ref: '#/components/responses/AccesRefuse'
+    post:
+      operationId: creerAppareil
+      summary: Enregistrer un appareil installé
+      tags:
+      - Appareils
+      description: '**Qui :** chauffagiste validé (contrôlé à partir de la journée 3).'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NouvelAppareil'
+            examples:
+              altherma-toulouse:
+                summary: Enregistrer une PAC installée aujourd'hui
+                value:
+                  modeleId: m-57
+                  numeroSerie: DK2026A00451
+                  dateInstallation: '2026-12-08'
+                  adresse:
+                    rue: 4 allée des Pins
+                    codePostal: '31200'
+                    ville: Toulouse
+      responses:
+        '201':
+          description: Créé ; l'en-tête Location donne l'adresse de la nouvelle ressource
+          headers:
+            Location:
+              description: URI de la ressource créée
+              required: true
+              schema:
+                type: string
+                format: uri-reference
+              example: /v1/appareils/a-1203
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Appareil'
+              example:
+                id: a-1203
+                modeleId: m-57
+                numeroSerie: DK2026A00451
+                dateInstallation: '2026-12-08'
+                adresse:
+                  rue: 4 allée des Pins
+                  codePostal: '31200'
+                  ville: Toulouse
+                qr: TD-Q7M1ZP
+        '400':
+          $ref: '#/components/responses/RequeteInvalide'
+        '401':
+          $ref: '#/components/responses/NonAuthentifie'
+        '403':
+          $ref: '#/components/responses/AccesRefuse'
+        '409':
+          $ref: '#/components/responses/RessourceExistante'
+        '415':
+          $ref: '#/components/responses/FormatNonSupporte'
+        '422':
+          $ref: '#/components/responses/ReferenceInconnue'
+  /appareils/{id}:
+    get:
+      operationId: lireAppareil
+      summary: Consulter un appareil installé
+      tags:
+      - Appareils
+      description: '**Qui :** chauffagiste (contrôlé à partir de la journée 3).'
+      parameters:
+      - $ref: '#/components/parameters/IdAppareil'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Appareil'
+              example:
+                id: a-1187
+                modele:
+                  id: m-42
+                  nom: Isotwin 30
+                  type: chaudiere-gaz
+                numeroSerie: '21304500100078'
+                dateInstallation: '2021-03-15'
+                adresse:
+                  rue: 12 rue des Lilas
+                  codePostal: '31000'
+                  ville: Toulouse
+                qr: TD-8F3K2Q
+                liens:
+                  interventions:
+                    href: /v1/appareils/a-1187/interventions
+                  alertes:
+                    href: /v1/appareils/a-1187/alertes
+        '401':
+          $ref: '#/components/responses/NonAuthentifie'
+        '403':
+          $ref: '#/components/responses/AccesRefuse'
+        '404':
+          $ref: '#/components/responses/Introuvable'
+  /appareils/{id}/interventions:
+    get:
+      operationId: listerInterventions
+      summary: Historique des interventions
+      tags:
+      - Interventions
+      description: '**Qui :** chauffagiste (contrôlé à partir de la journée 3).'
+      parameters:
+      - $ref: '#/components/parameters/IdAppareil'
+      - name: tri
+        in: query
+        description: Tri par date
+        schema:
+          type: string
+          enum:
+          - date
+          - -date
+          default: -date
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/Limite'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageDeIntervention'
+              example:
+                elements:
+                - id: i-5021
+                  appareilId: a-1187
+                  chauffagiste:
+                    id: u-208
+                    nom: Karim Benali
+                  type: reparation
+                  date: '2026-12-08T10:30:00+01:00'
+                  piecesChangees:
+                  - id: p-77
+                    nom: Électrode d'allumage
+                - id: i-4410
+                  appareilId: a-1187
+                  chauffagiste:
+                    id: u-208
+                    nom: Karim Benali
+                  type: entretien
+                  date: '2025-11-20T14:00:00+01:00'
+                  piecesChangees: []
+                pagination:
+                  page: 1
+                  limit: 20
+                  total: 2
+        '400':
+          $ref: '#/components/responses/RequeteInvalide'
+        '401':
+          $ref: '#/components/responses/NonAuthentifie'
+        '403':
+          $ref: '#/components/responses/AccesRefuse'
+        '404':
+          $ref: '#/components/responses/Introuvable'
+    post:
+      operationId: declarerIntervention
+      summary: Déclarer une intervention
+      tags:
+      - Interventions
+      description: |-
+        **Qui :** chauffagiste validé (contrôlé à partir de la journée 3).
+
+        Règles vérifiées dans le code (422) : la date n'est pas dans le futur, chaque pièce est compatible avec le modèle de l'appareil. **Implémenté.**
+      parameters:
+      - $ref: '#/components/parameters/IdAppareil'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NouvelleIntervention'
+            examples:
+              reparation-f28:
+                summary: Karim remplace une électrode après un F28
+                value:
+                  type: reparation
+                  date: '2026-12-08T10:30:00+01:00'
+                  piecesChangees:
+                  - p-77
+                  commentaire: 'F28 : électrode encrassée remplacée, allumage OK'
+      responses:
+        '201':
+          description: Créé ; l'en-tête Location donne l'adresse de la nouvelle ressource
+          headers:
+            Location:
+              description: URI de la ressource créée
+              required: true
+              schema:
+                type: string
+                format: uri-reference
+              example: /v1/interventions/i-5021
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Intervention'
+              example:
+                id: i-5021
+                appareilId: a-1187
+                chauffagiste:
+                  id: u-208
+                  nom: Karim Benali
+                type: reparation
+                date: '2026-12-08T10:30:00+01:00'
+                piecesChangees:
+                - id: p-77
+                  nom: Électrode d'allumage
+                commentaire: 'F28 : électrode encrassée remplacée, allumage OK'
+        '400':
+          $ref: '#/components/responses/RequeteInvalide'
+        '401':
+          $ref: '#/components/responses/NonAuthentifie'
+        '403':
+          $ref: '#/components/responses/CompteNonValide'
+        '404':
+          $ref: '#/components/responses/Introuvable'
+        '415':
+          $ref: '#/components/responses/FormatNonSupporte'
+        '422':
+          $ref: '#/components/responses/InterventionRefusee'
+  /interventions/{id}:
+    get:
+      operationId: lireIntervention
+      summary: Consulter une intervention
+      tags:
+      - Interventions
+      description: '**Qui :** chauffagiste (contrôlé à partir de la journée 3).'
+      parameters:
+      - $ref: '#/components/parameters/IdIntervention'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Intervention'
+              example:
+                id: i-5021
+                appareilId: a-1187
+                chauffagiste:
+                  id: u-208
+                  nom: Karim Benali
+                type: reparation
+                date: '2026-12-08T10:30:00+01:00'
+                piecesChangees:
+                - id: p-77
+                  nom: Électrode d'allumage
+                commentaire: 'F28 : électrode encrassée remplacée, allumage OK'
+        '401':
+          $ref: '#/components/responses/NonAuthentifie'
+        '403':
+          $ref: '#/components/responses/AccesRefuse'
+        '404':
+          $ref: '#/components/responses/Introuvable'
+  /appareils/{id}/alertes:
+    get:
+      operationId: listerAlertes
+      summary: Lister les alertes d'un appareil
+      tags:
+      - Alertes
+      description: '**Qui :** chauffagiste (contrôlé à partir de la journée 3).'
+      parameters:
+      - $ref: '#/components/parameters/IdAppareil'
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/Limite'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageDeAlerte'
+              example:
+                elements:
+                - id: al-902
+                  code: F28
+                  survenueLe: '2026-12-07T06:42:10+01:00'
+                  codeReconnu: true
+                pagination:
+                  page: 1
+                  limit: 20
+                  total: 1
+        '400':
+          $ref: '#/components/responses/RequeteInvalide'
+        '401':
+          $ref: '#/components/responses/NonAuthentifie'
+        '403':
+          $ref: '#/components/responses/AccesRefuse'
+        '404':
+          $ref: '#/components/responses/Introuvable'
+    post:
+      operationId: signalerAlerte
+      summary: Signaler un code panne (thermostat)
+      tags:
+      - Alertes
+      description: |-
+        **Qui :** le thermostat de cet appareil (contrôlé à partir de la journée 3).
+
+        Un code inconnu est quand même enregistré (`codeReconnu: false`) : aucune alerte n'est perdue.
+      parameters:
+      - $ref: '#/components/parameters/IdAppareil'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NouvelleAlerte'
+            examples:
+              f28-matin:
+                summary: Le thermostat signale un F28 à 6h42
+                value:
+                  code: F28
+                  survenueLe: '2026-12-07T06:42:10+01:00'
+      responses:
+        '201':
+          description: Créé ; l'en-tête Location donne l'adresse de la nouvelle ressource
+          headers:
+            Location:
+              description: URI de la ressource créée
+              required: true
+              schema:
+                type: string
+                format: uri-reference
+              example: /v1/alertes/al-902
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Alerte'
+              example:
+                id: al-902
+                appareilId: a-1187
+                code: F28
+                survenueLe: '2026-12-07T06:42:10+01:00'
+                codeReconnu: true
+                signification: Défaut d'allumage au démarrage
+                liens:
+                  panne:
+                    href: /v1/modeles/m-42/pannes/F28
+        '400':
+          $ref: '#/components/responses/RequeteInvalide'
+        '401':
+          $ref: '#/components/responses/NonAuthentifie'
+        '403':
+          $ref: '#/components/responses/AccesRefuse'
+        '404':
+          $ref: '#/components/responses/Introuvable'
+        '415':
+          $ref: '#/components/responses/FormatNonSupporte'
+  /alertes/{id}:
+    get:
+      operationId: lireAlerte
+      summary: Consulter une alerte
+      tags:
+      - Alertes
+      description: '**Qui :** chauffagiste (contrôlé à partir de la journée 3).'
+      parameters:
+      - $ref: '#/components/parameters/IdAlerte'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Alerte'
+              example:
+                id: al-902
+                appareilId: a-1187
+                code: F28
+                survenueLe: '2026-12-07T06:42:10+01:00'
+                codeReconnu: true
+                signification: Défaut d'allumage au démarrage
+        '401':
+          $ref: '#/components/responses/NonAuthentifie'
+        '403':
+          $ref: '#/components/responses/AccesRefuse'
+        '404':
+          $ref: '#/components/responses/Introuvable'
+  /utilisateurs:
+    post:
+      operationId: creerCompte
+      summary: Créer un compte
+      tags:
+      - Utilisateurs
+      description: '**Qui :** tous (contrôlé à partir de la journée 3).'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NouvelUtilisateur'
+            examples:
+              chauffagiste:
+                summary: Julie crée un compte chauffagiste
+                value:
+                  nom: Julie Martin
+                  email: julie.martin@example.com
+                  motDePasse: chaudiere-F28-ok!
+                  role: chauffagiste
+      responses:
+        '201':
+          description: Créé ; l'en-tête Location donne l'adresse de la nouvelle ressource
+          headers:
+            Location:
+              description: URI de la ressource créée
+              required: true
+              schema:
+                type: string
+                format: uri-reference
+              example: /v1/utilisateurs/u-214
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Utilisateur'
+              example:
+                id: u-214
+                nom: Julie Martin
+                email: julie.martin@example.com
+                role: chauffagiste
+                valide: false
+                creeLe: '2026-12-08T13:50:00+01:00'
+        '400':
+          $ref: '#/components/responses/RequeteInvalide'
+        '409':
+          $ref: '#/components/responses/RessourceExistante'
+        '415':
+          $ref: '#/components/responses/FormatNonSupporte'
+    get:
+      operationId: listerUtilisateurs
+      summary: Lister les comptes (ex. à valider)
+      tags:
+      - Utilisateurs
+      description: '**Qui :** administrateur (contrôlé à partir de la journée 3).'
+      parameters:
+      - name: role
+        in: query
+        description: Rôle
+        schema:
+          $ref: '#/components/schemas/Role'
+      - name: valide
+        in: query
+        description: Compte validé ?
+        schema:
+          type: boolean
+        example: false
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/Limite'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageDeUtilisateur'
+              example:
+                elements:
+                - id: u-214
+                  nom: Julie Martin
+                  role: chauffagiste
+                  valide: false
+                pagination:
+                  page: 1
+                  limit: 20
+                  total: 1
+        '400':
+          $ref: '#/components/responses/RequeteInvalide'
+        '401':
+          $ref: '#/components/responses/NonAuthentifie'
+        '403':
+          $ref: '#/components/responses/AccesRefuse'
+  /utilisateurs/{id}:
+    get:
+      operationId: lireUtilisateur
+      summary: Consulter un utilisateur
+      tags:
+      - Utilisateurs
+      description: '**Qui :** administrateur, ou l''utilisateur lui-même (contrôlé à partir de la journée 3).'
+      parameters:
+      - $ref: '#/components/parameters/IdUtilisateur'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Utilisateur'
+              example:
+                id: u-214
+                nom: Julie Martin
+                email: julie.martin@example.com
+                role: chauffagiste
+                valide: false
+                creeLe: '2026-12-08T13:50:00+01:00'
+                liens:
+                  validation:
+                    href: /v1/utilisateurs/u-214/validation
+                    methode: POST
+        '401':
+          $ref: '#/components/responses/NonAuthentifie'
+        '403':
+          $ref: '#/components/responses/AccesRefuse'
+        '404':
+          $ref: '#/components/responses/Introuvable'
+  /utilisateurs/moi:
+    get:
+      operationId: lireMonProfil
+      summary: Mon profil
+      tags:
+      - Utilisateurs
+      description: '**Qui :** utilisateur connecté (contrôlé à partir de la journée 3).'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Utilisateur'
+              example:
+                id: u-208
+                nom: Karim Benali
+                email: karim.benali@example.com
+                role: chauffagiste
+                valide: true
+                creeLe: '2025-09-01T08:00:00+02:00'
+        '401':
+          $ref: '#/components/responses/NonAuthentifie'
+  /utilisateurs/{id}/validation:
+    post:
+      operationId: validerCompte
+      summary: Valider un compte chauffagiste
+      tags:
+      - Utilisateurs
+      description: |-
+        **Qui :** administrateur (contrôlé à partir de la journée 3).
+
+        Une action métier devenue ressource : pas de `PATCH {"valide": true}`.
+      parameters:
+      - $ref: '#/components/parameters/IdUtilisateur'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NouvelleValidation'
+            examples:
+              qualigaz:
+                summary: L'administrateur valide Julie
+                value:
+                  commentaire: Attestation Qualigaz vérifiée
+      responses:
+        '201':
+          description: Créé ; l'en-tête Location donne l'adresse de la nouvelle ressource
+          headers:
+            Location:
+              description: URI de la ressource créée
+              required: true
+              schema:
+                type: string
+                format: uri-reference
+              example: /v1/utilisateurs/u-214/validation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Validation'
+              example:
+                utilisateurId: u-214
+                valideePar: u-1
+                valideeLe: '2026-12-08T15:12:00+01:00'
+                commentaire: Attestation Qualigaz vérifiée
+        '400':
+          $ref: '#/components/responses/RequeteInvalide'
+        '401':
+          $ref: '#/components/responses/NonAuthentifie'
+        '403':
+          $ref: '#/components/responses/AccesRefuse'
+        '404':
+          $ref: '#/components/responses/Introuvable'
+        '409':
+          $ref: '#/components/responses/CompteDejaValide'
+        '415':
+          $ref: '#/components/responses/FormatNonSupporte'
+        '422':
+          $ref: '#/components/responses/CompteNonChauffagiste'
+components:
+  schemas:
+    Pagination:
+      type: object
+      required:
+      - page
+      - limit
+      - total
+      properties:
+        page:
+          type: integer
+          minimum: 1
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 100
+        total:
+          type: integer
+          minimum: 0
+    Lien:
+      type: object
+      required:
+      - href
+      properties:
+        href:
+          type: string
+          format: uri-reference
+        type:
+          type: string
+          description: Type de média de la cible
+        methode:
+          type: string
+          enum:
+          - GET
+          - POST
+          - PATCH
+    Liens:
+      type: object
+      description: Liens hypermédia, là où ils aident
+      readOnly: true
+      additionalProperties:
+        $ref: '#/components/schemas/Lien'
+    Adresse:
+      type: object
+      required:
+      - rue
+      - codePostal
+      - ville
+      properties:
+        rue:
+          type: string
+          minLength: 1
+          maxLength: 200
+        codePostal:
+          type: string
+          pattern: ^[0-9]{5}$
+        ville:
+          type: string
+          minLength: 1
+          maxLength: 100
+      additionalProperties: false
+    TypeAppareil:
+      type: string
+      enum:
+      - chaudiere-gaz
+      - pompe-a-chaleur
+    TypeDocument:
+      type: string
+      enum:
+      - notice-utilisation
+      - notice-installation
+      - schema-electrique
+    NiveauAcces:
+      type: string
+      enum:
+      - public
+      - professionnel
+    TypeIntervention:
+      type: string
+      enum:
+      - entretien
+      - reparation
+    Role:
+      type: string
+      enum:
+      - particulier
+      - chauffagiste
+      - administrateur
+    Marque:
+      type: object
+      required:
+      - id
+      - nom
+      properties:
+        id:
+          type: string
+          readOnly: true
+          examples:
+          - mq-3
+        nom:
+          type: string
+          minLength: 1
+          maxLength: 80
+        liens:
+          $ref: '#/components/schemas/Liens'
+    NouvelleMarque:
+      type: object
+      required:
+      - nom
+      properties:
+        nom:
+          type: string
+          minLength: 1
+          maxLength: 80
+      additionalProperties: false
+    Modele:
+      type: object
+      required:
+      - id
+      - type
+      - nom
+      properties:
+        id:
+          type: string
+          readOnly: true
+          examples:
+          - m-42
+        marqueId:
+          type: string
+        marque:
+          $ref: '#/components/schemas/Marque'
+          readOnly: true
+        type:
+          $ref: '#/components/schemas/TypeAppareil'
+        nom:
+          type: string
+          minLength: 1
+          maxLength: 120
+        gamme:
+          type: string
+          maxLength: 120
+        liens:
+          $ref: '#/components/schemas/Liens'
+    NouveauModele:
+      type: object
+      required:
+      - marqueId
+      - type
+      - nom
+      properties:
+        marqueId:
+          type: string
+          minLength: 1
+        type:
+          $ref: '#/components/schemas/TypeAppareil'
+        nom:
+          type: string
+          minLength: 1
+          maxLength: 120
+        gamme:
+          type: string
+          maxLength: 120
+      additionalProperties: false
+    ModificationModele:
+      type: object
+      properties:
+        nom:
+          type: string
+          minLength: 1
+          maxLength: 120
+        gamme:
+          type: string
+          maxLength: 120
+      minProperties: 1
+      additionalProperties: false
+    Document:
+      type: object
+      description: Le lien `fichier` est absent quand l'appelant n'a pas accès au PDF.
+      required:
+      - id
+      - type
+      - titre
+      - acces
+      properties:
+        id:
+          type: string
+          readOnly: true
+          examples:
+          - d-310
+        modeleId:
+          type: string
+          readOnly: true
+        type:
+          $ref: '#/components/schemas/TypeDocument'
+        titre:
+          type: string
+          minLength: 1
+          maxLength: 200
+        acces:
+          $ref: '#/components/schemas/NiveauAcces'
+        tailleOctets:
+          type: integer
+          minimum: 0
+          readOnly: true
+        ajouteLe:
+          type: string
+          format: date-time
+          readOnly: true
+        liens:
+          $ref: '#/components/schemas/Liens'
+    NouveauDocument:
+      type: object
+      required:
+      - fichier
+      - titre
+      - type
+      - acces
+      properties:
+        fichier:
+          type: string
+          description: Fichier PDF, 20 Mo au plus
+          contentMediaType: application/pdf
+        titre:
+          type: string
+          minLength: 1
+          maxLength: 200
+        type:
+          $ref: '#/components/schemas/TypeDocument'
+        acces:
+          $ref: '#/components/schemas/NiveauAcces'
+      additionalProperties: false
+    CodePanne:
+      type: object
+      required:
+      - code
+      - signification
+      properties:
+        modeleId:
+          type: string
+          readOnly: true
+        code:
+          type: string
+          pattern: ^[A-Z0-9-]{1,10}$
+          examples:
+          - F28
+        signification:
+          type: string
+          minLength: 1
+          maxLength: 300
+        causes:
+          type: array
+          items:
+            type: string
+            minLength: 1
+          maxItems: 20
+        procedure:
+          type: array
+          items:
+            type: string
+            minLength: 1
+          maxItems: 30
+        liens:
+          $ref: '#/components/schemas/Liens'
+    NouveauCodePanne:
+      type: object
+      required:
+      - code
+      - signification
+      properties:
+        code:
+          type: string
+          pattern: ^[A-Z0-9-]{1,10}$
+          examples:
+          - F28
+        signification:
+          type: string
+          minLength: 1
+          maxLength: 300
+        causes:
+          type: array
+          items:
+            type: string
+            minLength: 1
+          maxItems: 20
+        procedure:
+          type: array
+          items:
+            type: string
+            minLength: 1
+          maxItems: 30
+      additionalProperties: false
+    Piece:
+      type: object
+      required:
+      - id
+      - reference
+      - nom
+      properties:
+        id:
+          type: string
+          readOnly: true
+          examples:
+          - p-77
+        reference:
+          type: string
+          minLength: 1
+          maxLength: 40
+        nom:
+          type: string
+          minLength: 1
+          maxLength: 120
+        modeleIds:
+          type: array
+          items:
+            type: string
+          uniqueItems: true
+    NouvellePiece:
+      type: object
+      required:
+      - reference
+      - nom
+      - modeleIds
+      properties:
+        reference:
+          type: string
+          minLength: 1
+          maxLength: 40
+        nom:
+          type: string
+          minLength: 1
+          maxLength: 120
+        modeleIds:
+          type: array
+          items:
+            type: string
+            minLength: 1
+          minItems: 1
+          maxItems: 200
+          uniqueItems: true
+      additionalProperties: false
+    PieceResume:
+      type: object
+      required:
+      - id
+      - nom
+      properties:
+        id:
+          type: string
+        nom:
+          type: string
+    Appareil:
+      type: object
+      required:
+      - id
+      - numeroSerie
+      - qr
+      properties:
+        id:
+          type: string
+          readOnly: true
+          examples:
+          - a-1187
+        modeleId:
+          type: string
+        modele:
+          $ref: '#/components/schemas/Modele'
+          readOnly: true
+        numeroSerie:
+          type: string
+          minLength: 4
+          maxLength: 40
+        dateInstallation:
+          type: string
+          format: date
+        adresse:
+          $ref: '#/components/schemas/Adresse'
+        qr:
+          type: string
+          readOnly: true
+          pattern: ^TD-[A-Z0-9]{6}$
+          examples:
+          - TD-8F3K2Q
+        liens:
+          $ref: '#/components/schemas/Liens'
+    NouvelAppareil:
+      type: object
+      required:
+      - modeleId
+      - numeroSerie
+      - dateInstallation
+      - adresse
+      properties:
+        modeleId:
+          type: string
+          minLength: 1
+        numeroSerie:
+          type: string
+          minLength: 4
+          maxLength: 40
+        dateInstallation:
+          type: string
+          format: date
+        adresse:
+          $ref: '#/components/schemas/Adresse'
+      additionalProperties: false
+    Intervention:
+      type: object
+      required:
+      - id
+      - appareilId
+      - chauffagiste
+      - type
+      - date
+      - piecesChangees
+      properties:
+        id:
+          type: string
+          readOnly: true
+          examples:
+          - i-5021
+        appareilId:
+          type: string
+          readOnly: true
+        chauffagiste:
+          type: object
+          description: 'Le chauffagiste connecté : décidé par l''API, jamais envoyé par le client'
+          required:
+          - id
+          - nom
+          properties:
+            id:
+              type: string
+            nom:
+              type: string
+          readOnly: true
+        type:
+          $ref: '#/components/schemas/TypeIntervention'
+        date:
+          type: string
+          format: date-time
+        piecesChangees:
+          type: array
+          items:
+            $ref: '#/components/schemas/PieceResume'
+        commentaire:
+          type: string
+          maxLength: 2000
+    NouvelleIntervention:
+      type: object
+      required:
+      - type
+      - date
+      properties:
+        type:
+          $ref: '#/components/schemas/TypeIntervention'
+        date:
+          type: string
+          format: date-time
+          description: Date de l'intervention ; pas dans le futur (règle vérifiée dans le code, 422)
+        piecesChangees:
+          type: array
+          items:
+            type: string
+            minLength: 1
+          maxItems: 50
+          uniqueItems: true
+          default: []
+          description: Identifiants de pièces ; elles doivent être compatibles avec le modèle (règle vérifiée dans le code, 422)
+        commentaire:
+          type: string
+          maxLength: 2000
+      additionalProperties: false
+    Alerte:
+      type: object
+      description: 'Un code inconnu est quand même enregistré, avec `codeReconnu: false`.'
+      required:
+      - id
+      - code
+      - survenueLe
+      - codeReconnu
+      properties:
+        id:
+          type: string
+          readOnly: true
+          examples:
+          - al-902
+        appareilId:
+          type: string
+          readOnly: true
+        code:
+          type: string
+          pattern: ^[A-Z0-9-]{1,10}$
+          examples:
+          - F28
+        survenueLe:
+          type: string
+          format: date-time
+        codeReconnu:
+          type: boolean
+          readOnly: true
+        signification:
+          type:
+          - string
+          - 'null'
+          readOnly: true
+        liens:
+          $ref: '#/components/schemas/Liens'
+    NouvelleAlerte:
+      type: object
+      required:
+      - code
+      - survenueLe
+      properties:
+        code:
+          type: string
+          pattern: ^[A-Z0-9-]{1,10}$
+          examples:
+          - F28
+        survenueLe:
+          type: string
+          format: date-time
+      additionalProperties: false
+    Utilisateur:
+      type: object
+      description: Le mot de passe n'est jamais renvoyé.
+      required:
+      - id
+      - nom
+      - role
+      - valide
+      properties:
+        id:
+          type: string
+          readOnly: true
+          examples:
+          - u-208
+        nom:
+          type: string
+          minLength: 1
+          maxLength: 120
+        email:
+          type: string
+          format: email
+        role:
+          $ref: '#/components/schemas/Role'
+        valide:
+          type: boolean
+          readOnly: true
+        creeLe:
+          type: string
+          format: date-time
+          readOnly: true
+        liens:
+          $ref: '#/components/schemas/Liens'
+    NouvelUtilisateur:
+      type: object
+      required:
+      - nom
+      - email
+      - motDePasse
+      - role
+      properties:
+        nom:
+          type: string
+          minLength: 1
+          maxLength: 120
+        email:
+          type: string
+          format: email
+          maxLength: 254
+        motDePasse:
+          type: string
+          minLength: 12
+          maxLength: 128
+          writeOnly: true
+        role:
+          type: string
+          enum:
+          - particulier
+          - chauffagiste
+          description: Le rôle administrateur ne se choisit pas à l'inscription
+      additionalProperties: false
+    Validation:
+      type: object
+      required:
+      - utilisateurId
+      - valideePar
+      - valideeLe
+      properties:
+        utilisateurId:
+          type: string
+          readOnly: true
+        valideePar:
+          type: string
+          readOnly: true
+        valideeLe:
+          type: string
+          format: date-time
+          readOnly: true
+        commentaire:
+          type: string
+          maxLength: 500
+    NouvelleValidation:
+      type: object
+      properties:
+        commentaire:
+          type: string
+          maxLength: 500
+      additionalProperties: false
+    Probleme:
+      type: object
+      description: Problem Details for HTTP APIs (RFC 9457)
+      properties:
+        type:
+          type: string
+          format: uri-reference
+          default: about:blank
+        title:
+          type: string
+        status:
+          type: integer
+          minimum: 400
+          maximum: 599
+        detail:
+          type: string
+        instance:
+          type: string
+          format: uri-reference
+        errors:
+          type: array
+          items:
+            type: object
+            required:
+            - detail
+            properties:
+              pointer:
+                type: string
+                description: JSON Pointer (RFC 6901) vers le champ fautif
+              parametre:
+                type: string
+                description: Nom du paramètre fautif (chemin ou requête)
+              detail:
+                type: string
+          description: 'Extension : une entrée par valeur refusée'
+        champ:
+          type: string
+          description: 'Extension : le champ déjà utilisé (409)'
+      additionalProperties: true
+    PageDeMarque:
+      type: object
+      required:
+      - elements
+      - pagination
+      properties:
+        elements:
+          type: array
+          items:
+            $ref: '#/components/schemas/Marque'
+        pagination:
+          $ref: '#/components/schemas/Pagination'
+        liens:
+          $ref: '#/components/schemas/Liens'
+    PageDeModele:
+      type: object
+      required:
+      - elements
+      - pagination
+      properties:
+        elements:
+          type: array
+          items:
+            $ref: '#/components/schemas/Modele'
+        pagination:
+          $ref: '#/components/schemas/Pagination'
+        liens:
+          $ref: '#/components/schemas/Liens'
+    PageDeDocument:
+      type: object
+      required:
+      - elements
+      - pagination
+      properties:
+        elements:
+          type: array
+          items:
+            $ref: '#/components/schemas/Document'
+        pagination:
+          $ref: '#/components/schemas/Pagination'
+        liens:
+          $ref: '#/components/schemas/Liens'
+    PageDeCodePanne:
+      type: object
+      required:
+      - elements
+      - pagination
+      properties:
+        elements:
+          type: array
+          items:
+            $ref: '#/components/schemas/CodePanne'
+        pagination:
+          $ref: '#/components/schemas/Pagination'
+        liens:
+          $ref: '#/components/schemas/Liens'
+    PageDePiece:
+      type: object
+      required:
+      - elements
+      - pagination
+      properties:
+        elements:
+          type: array
+          items:
+            $ref: '#/components/schemas/Piece'
+        pagination:
+          $ref: '#/components/schemas/Pagination'
+        liens:
+          $ref: '#/components/schemas/Liens'
+    PageDeAppareil:
+      type: object
+      required:
+      - elements
+      - pagination
+      properties:
+        elements:
+          type: array
+          items:
+            $ref: '#/components/schemas/Appareil'
+        pagination:
+          $ref: '#/components/schemas/Pagination'
+        liens:
+          $ref: '#/components/schemas/Liens'
+    PageDeIntervention:
+      type: object
+      required:
+      - elements
+      - pagination
+      properties:
+        elements:
+          type: array
+          items:
+            $ref: '#/components/schemas/Intervention'
+        pagination:
+          $ref: '#/components/schemas/Pagination'
+        liens:
+          $ref: '#/components/schemas/Liens'
+    PageDeAlerte:
+      type: object
+      required:
+      - elements
+      - pagination
+      properties:
+        elements:
+          type: array
+          items:
+            $ref: '#/components/schemas/Alerte'
+        pagination:
+          $ref: '#/components/schemas/Pagination'
+        liens:
+          $ref: '#/components/schemas/Liens'
+    PageDeUtilisateur:
+      type: object
+      required:
+      - elements
+      - pagination
+      properties:
+        elements:
+          type: array
+          items:
+            $ref: '#/components/schemas/Utilisateur'
+        pagination:
+          $ref: '#/components/schemas/Pagination'
+        liens:
+          $ref: '#/components/schemas/Liens'
+  parameters:
+    Page:
+      name: page
+      in: query
+      description: Numéro de page, à partir de 1
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    Limite:
+      name: limit
+      in: query
+      description: Éléments par page, 100 au plus
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+    IdMarque:
+      name: id
+      in: path
+      required: true
+      description: Identifiant de la marque
+      schema:
+        type: string
+        minLength: 1
+      example: mq-3
+    IdModele:
+      name: id
+      in: path
+      required: true
+      description: Identifiant du modèle
+      schema:
+        type: string
+        minLength: 1
+      example: m-42
+    IdDocument:
+      name: id
+      in: path
+      required: true
+      description: Identifiant du document
+      schema:
+        type: string
+        minLength: 1
+      example: d-311
+    IdPiece:
+      name: id
+      in: path
+      required: true
+      description: Identifiant de la pièce
+      schema:
+        type: string
+        minLength: 1
+      example: p-77
+    IdAppareil:
+      name: id
+      in: path
+      required: true
+      description: Identifiant de l'appareil installé
+      schema:
+        type: string
+        minLength: 1
+      example: a-1187
+    IdIntervention:
+      name: id
+      in: path
+      required: true
+      description: Identifiant de l'intervention
+      schema:
+        type: string
+        minLength: 1
+      example: i-5021
+    IdAlerte:
+      name: id
+      in: path
+      required: true
+      description: Identifiant de l'alerte
+      schema:
+        type: string
+        minLength: 1
+      example: al-902
+    IdUtilisateur:
+      name: id
+      in: path
+      required: true
+      description: Identifiant de l'utilisateur
+      schema:
+        type: string
+        minLength: 1
+      example: u-214
+    CodePanne:
+      name: code
+      in: path
+      required: true
+      description: Code affiché par l'appareil
+      schema:
+        type: string
+        pattern: ^[A-Z0-9-]{1,10}$
+        examples:
+        - F28
+      example: F28
+  responses:
+    RequeteInvalide:
+      description: Requête illisible ou non conforme au contrat
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Probleme'
+          examples:
+            valeurs-hors-contrat:
+              summary: Un champ manque et une valeur dépasse sa limite
+              value:
+                type: https://api.thermodoc.example/problemes/requete-invalide
+                title: La requête ne respecte pas le contrat
+                status: 400
+                detail: Deux valeurs sont refusées.
+                errors:
+                - pointer: '#/type'
+                  detail: doit valoir entretien ou reparation
+                - parametre: limit
+                  detail: doit être inférieur ou égal à 100
+            json-illisible:
+              summary: Le corps n'est pas du JSON valide
+              value:
+                type: https://api.thermodoc.example/problemes/requete-invalide
+                title: La requête ne respecte pas le contrat
+                status: 400
+                detail: Le corps JSON est illisible (virgule en trop ?).
+    NonAuthentifie:
+      description: Authentification requise
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Probleme'
+          example:
+            type: https://api.thermodoc.example/problemes/non-authentifie
+            title: Authentification requise
+            status: 401
+            detail: Connectez-vous pour accéder à cette ressource.
+      headers:
+        WWW-Authenticate:
+          description: Méthode d'authentification attendue (journée 3)
+          schema:
+            type: string
+          example: Bearer realm="thermodoc"
+    AccesRefuse:
+      description: Votre rôle ne permet pas cette action
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Probleme'
+          example:
+            type: https://api.thermodoc.example/problemes/acces-refuse
+            title: Accès refusé
+            status: 403
+            detail: Seul un administrateur peut faire cette action.
+    AccesReserveProfessionnel:
+      description: Document réservé aux chauffagistes validés
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Probleme'
+          example:
+            type: https://api.thermodoc.example/problemes/acces-reserve-professionnel
+            title: Document réservé aux professionnels
+            status: 403
+            detail: Le schéma électrique de l'Isotwin 30 est réservé aux chauffagistes dont le compte a été validé.
+    CompteNonValide:
+      description: Compte chauffagiste pas encore validé
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Probleme'
+          example:
+            type: https://api.thermodoc.example/problemes/compte-non-valide
+            title: Compte non validé
+            status: 403
+            detail: Votre compte doit être validé par l'administrateur avant de déclarer une intervention.
+    Introuvable:
+      description: Ressource introuvable
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Probleme'
+          example:
+            type: https://api.thermodoc.example/problemes/ressource-introuvable
+            title: Ressource introuvable
+            status: 404
+            detail: Aucun appareil n'a l'identifiant a-9999.
+    CodePanneInconnu:
+      description: Modèle inconnu, ou code panne inconnu pour ce modèle
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Probleme'
+          examples:
+            code-inconnu:
+              summary: Le modèle existe, pas ce code
+              value:
+                type: https://api.thermodoc.example/problemes/code-panne-inconnu
+                title: Code panne inconnu
+                status: 404
+                detail: Le code F99 n'existe pas pour le modèle m-42 (Isotwin 30).
+            modele-inconnu:
+              summary: Le modèle n'existe pas
+              value:
+                type: https://api.thermodoc.example/problemes/ressource-introuvable
+                title: Ressource introuvable
+                status: 404
+                detail: Aucun modèle n'a l'identifiant m-999.
+    FormatNonDisponible:
+      description: Format demandé indisponible
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Probleme'
+          example:
+            type: https://api.thermodoc.example/problemes/format-non-disponible
+            title: Format non disponible
+            status: 406
+            detail: Ce document existe en application/json et application/pdf.
+    RessourceExistante:
+      description: Cette ressource existe déjà
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Probleme'
+          example:
+            type: https://api.thermodoc.example/problemes/ressource-existante
+            title: Ressource déjà existante
+            status: 409
+            detail: Un appareil porte déjà le numéro de série 21304500100078.
+            champ: numeroSerie
+    CompteDejaValide:
+      description: Ce compte est déjà validé
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Probleme'
+          example:
+            type: https://api.thermodoc.example/problemes/compte-deja-valide
+            title: Compte déjà validé
+            status: 409
+            detail: Le compte u-214 a été validé le 08/12/2026.
+    FichierTropVolumineux:
+      description: Fichier trop volumineux
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Probleme'
+          example:
+            type: https://api.thermodoc.example/problemes/fichier-trop-volumineux
+            title: Fichier trop volumineux
+            status: 413
+            detail: Le fichier fait 31 Mo ; 20 Mo au plus.
+    FormatNonSupporte:
+      description: Format envoyé non supporté
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Probleme'
+          example:
+            type: https://api.thermodoc.example/problemes/format-non-supporte
+            title: Format non supporté
+            status: 415
+            detail: Envoyez le corps en application/json.
+      headers:
+        Accept-Post:
+          description: Formats acceptés
+          schema:
+            type: string
+          example: application/json
+    ReferenceInconnue:
+      description: Un identifiant du corps ne correspond à rien
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Probleme'
+          example:
+            type: https://api.thermodoc.example/problemes/reference-inconnue
+            title: Référence inconnue
+            status: 422
+            detail: La marque mq-99 n'existe pas.
+            errors:
+            - pointer: '#/marqueId'
+              detail: marque inconnue
+    InterventionRefusee:
+      description: Intervention contraire à une règle métier
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Probleme'
+          examples:
+            piece-incompatible:
+              summary: Une pièce ne va pas sur ce modèle
+              value:
+                type: https://api.thermodoc.example/problemes/piece-incompatible
+                title: Pièce incompatible avec cet appareil
+                status: 422
+                detail: La pièce p-90 (vase d'expansion 8 L) n'est pas compatible avec l'Altherma 3 H.
+                errors:
+                - pointer: '#/piecesChangees/0'
+                  detail: pièce incompatible avec le modèle m-57
+            date-future:
+              summary: La date de l'intervention est dans le futur
+              value:
+                type: https://api.thermodoc.example/problemes/date-future
+                title: Date d'intervention dans le futur
+                status: 422
+                detail: Une intervention ne peut pas être déclarée avant d'avoir eu lieu.
+                errors:
+                - pointer: '#/date'
+                  detail: date postérieure à maintenant
+    CompteNonChauffagiste:
+      description: Seul un compte chauffagiste se valide
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Probleme'
+          example:
+            type: https://api.thermodoc.example/problemes/compte-non-chauffagiste
+            title: Ce compte n'est pas un compte chauffagiste
+            status: 422
+            detail: Le compte u-301 est un compte particulier.
