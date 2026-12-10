@@ -32,7 +32,7 @@
 ## Démarrer
 
 ```bash
-git clone https://github.com/<votre-compte>/thermodoc-api.git
+git clone https://github.com/DontRobMe/thermodoc-api.git
 cd thermodoc-api
 ```
 
@@ -71,10 +71,11 @@ curl -i -X POST http://localhost:3000/v1/appareils/a-1203/interventions \
   -d '{"type": "reparation", "date": "2026-12-08T10:30:00+01:00", "piecesChangees": ["p-90"]}'
 ```
 
-## Publier la documentation
+## Documentation
 
-- **Par l'API** : `npm start`, puis <http://localhost:3000/docs/> (Swagger UI lit `/openapi.yaml`).
-- **Avec une URL publique (GitHub Pages)** : Settings → Pages → Branch `main`, dossier `/ (root)`. La doc est alors sur `https://<votre-compte>.github.io/<dépôt>/docs/`. On peut aussi produire une page Redoc autonome avec `npm run docs:build`.
+- **En ligne** : <https://dontrobme.github.io/thermodoc-api/docs/> (GitHub Pages, branche `main`)
+- **En local** : `npm start`, puis <http://localhost:3000/docs/> (Swagger UI servi par l'API, qui lit `/openapi.yaml`)
+- **Page autonome** : `npm run docs:build` produit `docs/redoc.html` (Redoc)
 
 ## Check-list avant la revue (journée 2)
 
@@ -86,7 +87,7 @@ curl -i -X POST http://localhost:3000/v1/appareils/a-1203/interventions \
 | 4 | Schémas dans `components`, avec `required` et des limites | `minLength`, `maxLength`, `pattern`, `enum`, `maximum`, `additionalProperties: false` sur les corps envoyés, `readOnly` sur ce que l'API décide |
 | 5 | Erreurs `problem+json` et pagination écrites une fois ; un exemple par corps | `components/responses`, `components/parameters/Page` et `Limite` |
 | 6 | `spectral lint` : 0 error | `.spectral.yaml` : règles `spectral:oas` + 4 règles maison |
-| 7 | Documentation publiée, avec une URL | `/docs/` sur l'API, ou GitHub Pages |
+| 7 | Documentation publiée, avec une URL | <https://dontrobme.github.io/thermodoc-api/docs/>, et `/docs/` sur l'API |
 | 8 | 2 points d'entrée implémentés, validés par le contrat | `src/app.js` |
 | 9 | `openapi.yaml` et `.spectral.yaml` à la racine, commités | ✔ |
 
@@ -110,7 +111,7 @@ Elle reçoit `Content-Type: application/problem+json`. Elle **teste `type`** pou
 
 ## Conception de la journée 1
 
-Archivée dans [`conception/`](conception/) : fiche, ressources, URI, rendu PDF et atelier des codes de statut.
+Archivée dans [`conception/`](conception/) : fiche projet, ressources, URI, table des points d'entrée et rendu PDF.
 
 ## Structure
 
@@ -125,7 +126,3 @@ src/donnees.js        données en mémoire
 test/                 tests métier et HTTP (node --test)
 conception/           travaux de la journée 1
 ```
-
-## Remarques du binôme (journée 1)
-
-_À compléter : ce que le binôme a relevé, et ce qui a été corrigé._
