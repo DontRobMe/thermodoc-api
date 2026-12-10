@@ -4,13 +4,18 @@
   "description": "API de documentation et de dépannage des chaudières et pompes à chaleur",
   "type": "module",
   "private": true,
-  "engines": { "node": ">=20" },
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
     "lint": "spectral lint openapi.yaml --fail-severity=error",
     "mock": "prism mock openapi.yaml",
     "docs:build": "redocly build-docs openapi.yaml -o docs/redoc.html",
+    "types": "openapi-typescript openapi.yaml -o client/api.d.ts",
+    "typecheck": "tsc --noEmit",
+    "client": "node --experimental-strip-types client/exemple.ts",
     "test": "node --test test/*.test.js"
   },
   "dependencies": {
@@ -20,6 +25,10 @@
   "devDependencies": {
     "@redocly/cli": "^1.25.0",
     "@stoplight/prism-cli": "^5.12.0",
-    "@stoplight/spectral-cli": "^6.14.0"
+    "@stoplight/spectral-cli": "^6.14.0",
+    "@types/node": "^22.15.0",
+    "openapi-fetch": "^0.14.0",
+    "openapi-typescript": "^7.13.0",
+    "typescript": "^5.9.0"
   }
 }

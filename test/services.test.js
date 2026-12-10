@@ -37,6 +37,11 @@ test("intervention : créée, puis relue à l'adresse de Location", () => {
   assert.deepEqual(lireIntervention(i.id), i);
 });
 
+test("intervention : le code panne d'une réparation est enregistré", () => {
+  const i = declarerIntervention("a-1187", { type: "reparation", date: hier, piecesChangees: ["p-77"], codePanne: "F28" }, karim, maintenant);
+  assert.equal(i.codePanne, "F28");
+});
+
 test("intervention : date dans le futur → 422 date-future", () => {
   const { status, corps } = versProbleme(captureErreur(() =>
     declarerIntervention("a-1187", { type: "entretien", date: "2027-01-01T09:00:00+01:00" }, karim, maintenant)));

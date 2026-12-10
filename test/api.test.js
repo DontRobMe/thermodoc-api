@@ -51,6 +51,35 @@ test("POST intervention → 201 + Location, puis GET de Location → 200", { ski
   assert.equal((await fetch(base + location)).status, 200);
 });
 
+test("POST entretien sans pièce → 201 (forme entretien du oneOf)", { skip: ignorer }, async () => {
+  const r = await json("POST", "/v1/appareils/a-1187/interventions",
+    { type: "entretien", date: "2026-11-20T14:00:00+01:00", commentaire: "entretien annuel" });
+  assert.equal(r.status, 201);
+  const i = await r.json();
+  assert.equal(i.type, "entretien");
+  assert.deepEqual(i.piecesChangees, []);
+});
+
+test("POST réparation avec code panne → 201, le code est enregistré", { skip: ignorer }, async () => {
+  const r = await json("POST", "/v1/appareils/a-1187/interventions",
+    { type: "reparation", date: "2026-12-08T10:30:00+01:00", piecesChangees: ["p-77"], codePanne: "F28" });
+  assert.equal(r.status, 201);
+  assert.equal((await r.json()).codePanne, "F28");
+});
+
+test("POST réparation sans pièce → 400 : le contrat l'interdit", { skip: ignorer }, async () => {
+  const r = await json("POST", "/v1/appareils/a-1187/interventions",
+    { type: "reparation", date: "2026-12-08T10:30:00+01:00" });
+  assert.equal(r.status, 400);
+  assert.equal((await r.json()).type, "https://api.thermodoc.example/problemes/requete-invalide");
+});
+
+test("POST entretien avec un codePanne → 400 : ce champ n'existe que pour une réparation", { skip: ignorer }, async () => {
+  const r = await json("POST", "/v1/appareils/a-1187/interventions",
+    { type: "entretien", date: "2026-11-20T14:00:00+01:00", codePanne: "F28" });
+  assert.equal(r.status, 400);
+});
+
 test("POST intervention hors contrat (type inconnu, champ en trop) → 400 avec pointeurs", { skip: ignorer }, async () => {
   const r = await json("POST", "/v1/appareils/a-1187/interventions",
     { type: "nettoyage", date: "2026-12-08T10:30:00+01:00", prix: 120 });

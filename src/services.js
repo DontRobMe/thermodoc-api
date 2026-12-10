@@ -17,7 +17,8 @@ export function diagnostiquerPanne(modeleId, code) {
   return { ...panne, liens: { pieces: { href: `/v1/modeles/${modeleId}/pieces` } } };
 }
 
-/** POST /appareils/{id}/interventions */
+/** POST /appareils/{id}/interventions
+ *  Le contrat garantit déjà la forme : un entretien, ou une réparation avec au moins une pièce. */
 export function declarerIntervention(appareilId, corps, chauffagiste, maintenant = new Date()) {
   const appareil = db.appareils.get(appareilId);
   if (!appareil) throw introuvable(`Aucun appareil n'a l'identifiant ${appareilId}.`);
@@ -51,6 +52,7 @@ export function declarerIntervention(appareilId, corps, chauffagiste, maintenant
     type: corps.type,
     date: corps.date,
     piecesChangees: ids.map((id) => ({ id, nom: db.pieces.get(id).nom })),
+    ...(corps.codePanne !== undefined && { codePanne: corps.codePanne }),
     ...(corps.commentaire !== undefined && { commentaire: corps.commentaire }),
   };
   db.interventions.set(intervention.id, intervention);

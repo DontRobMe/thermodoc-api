@@ -922,6 +922,7 @@ paths:
                   piecesChangees:
                   - id: p-77
                     nom: Électrode d'allumage
+                  codePanne: F28
                 - id: i-4410
                   appareilId: a-1187
                   chauffagiste:
@@ -950,7 +951,7 @@ paths:
       description: |-
         **Qui :** chauffagiste validé (contrôlé à partir de la journée 3).
 
-        Règles vérifiées dans le code (422) : la date n'est pas dans le futur, chaque pièce est compatible avec le modèle de l'appareil. **Implémenté.**
+        Le corps est **soit un entretien, soit une réparation** (`oneOf` + `discriminator` sur `type`) : une réparation sans pièce est refusée par le contrat (400). Règles vérifiées dans le code (422) : la date n'est pas dans le futur, chaque pièce est compatible avec le modèle de l'appareil. **Implémenté.**
       parameters:
       - $ref: '#/components/parameters/IdAppareil'
       requestBody:
@@ -961,13 +962,20 @@ paths:
               $ref: '#/components/schemas/NouvelleIntervention'
             examples:
               reparation-f28:
-                summary: Karim remplace une électrode après un F28
+                summary: 'Réparation : Karim remplace une électrode après un F28'
                 value:
                   type: reparation
                   date: '2026-12-08T10:30:00+01:00'
                   piecesChangees:
                   - p-77
-                  commentaire: 'F28 : électrode encrassée remplacée, allumage OK'
+                  codePanne: F28
+                  commentaire: Électrode encrassée remplacée, allumage OK
+              entretien-annuel:
+                summary: Entretien annuel, sans pièce changée
+                value:
+                  type: entretien
+                  date: '2026-11-20T14:00:00+01:00'
+                  commentaire: Nettoyage du corps de chauffe, combustion contrôlée
       responses:
         '201':
           description: Créé ; l'en-tête Location donne l'adresse de la nouvelle ressource
@@ -994,7 +1002,8 @@ paths:
                 piecesChangees:
                 - id: p-77
                   nom: Électrode d'allumage
-                commentaire: 'F28 : électrode encrassée remplacée, allumage OK'
+                codePanne: F28
+                commentaire: Électrode encrassée remplacée, allumage OK
         '400':
           $ref: '#/components/responses/RequeteInvalide'
         '401':
@@ -1034,7 +1043,8 @@ paths:
                 piecesChangees:
                 - id: p-77
                   nom: Électrode d'allumage
-                commentaire: 'F28 : électrode encrassée remplacée, allumage OK'
+                codePanne: F28
+                commentaire: Électrode encrassée remplacée, allumage OK
         '401':
           $ref: '#/components/responses/NonAuthentifie'
         '403':
@@ -1813,17 +1823,25 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/PieceResume'
+        codePanne:
+          type: string
+          pattern: ^[A-Z0-9-]{1,10}$
+          examples:
+          - F28
+          description: 'Réparation : le code panne réparé'
         commentaire:
           type: string
           maxLength: 2000
-    NouvelleIntervention:
+    NouvelEntretien:
       type: object
+      description: 'Entretien annuel : aucune pièce obligatoire.'
       required:
       - type
       - date
       properties:
         type:
-          $ref: '#/components/schemas/TypeIntervention'
+          type: string
+          const: entretien
         date:
           type: string
           format: date-time
@@ -1835,12 +1853,55 @@ components:
             minLength: 1
           maxItems: 50
           uniqueItems: true
-          default: []
-          description: Identifiants de pièces ; elles doivent être compatibles avec le modèle (règle vérifiée dans le code, 422)
+          description: Pièces d'usure remplacées, facultatives (compatibilité vérifiée dans le code, 422)
         commentaire:
           type: string
           maxLength: 2000
       additionalProperties: false
+    NouvelleReparation:
+      type: object
+      description: 'Réparation : au moins une pièce changée, et le code panne réparé si connu.'
+      required:
+      - type
+      - date
+      - piecesChangees
+      properties:
+        type:
+          type: string
+          const: reparation
+        date:
+          type: string
+          format: date-time
+          description: Date de l'intervention ; pas dans le futur (règle vérifiée dans le code, 422)
+        piecesChangees:
+          type: array
+          items:
+            type: string
+            minLength: 1
+          minItems: 1
+          maxItems: 50
+          uniqueItems: true
+          description: Au moins une pièce changée (compatibilité vérifiée dans le code, 422)
+        codePanne:
+          type: string
+          pattern: ^[A-Z0-9-]{1,10}$
+          examples:
+          - F28
+          description: Code panne réparé, s'il y en avait un
+        commentaire:
+          type: string
+          maxLength: 2000
+      additionalProperties: false
+    NouvelleIntervention:
+      description: 'Une intervention est soit un entretien, soit une réparation : `type` dit laquelle.'
+      oneOf:
+      - $ref: '#/components/schemas/NouvelEntretien'
+      - $ref: '#/components/schemas/NouvelleReparation'
+      discriminator:
+        propertyName: type
+        mapping:
+          entretien: '#/components/schemas/NouvelEntretien'
+          reparation: '#/components/schemas/NouvelleReparation'
     Alerte:
       type: object
       description: 'Un code inconnu est quand même enregistré, avec `codeReconnu: false`.'
@@ -2253,15 +2314,15 @@ components:
             $ref: '#/components/schemas/Probleme'
           examples:
             valeurs-hors-contrat:
-              summary: Un champ manque et une valeur dépasse sa limite
+              summary: Une réparation sans pièce, et une limite dépassée
               value:
                 type: https://api.thermodoc.example/problemes/requete-invalide
                 title: La requête ne respecte pas le contrat
                 status: 400
                 detail: Deux valeurs sont refusées.
                 errors:
-                - pointer: '#/type'
-                  detail: doit valoir entretien ou reparation
+                - pointer: '#/piecesChangees'
+                  detail: une réparation change au moins une pièce
                 - parametre: limit
                   detail: doit être inférieur ou égal à 100
             json-illisible:
