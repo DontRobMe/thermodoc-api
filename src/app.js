@@ -15,7 +15,6 @@ export function creerApp({ strict = process.env.NODE_ENV !== "production" } = {}
   // Documentation publiée par l'API : /docs (Swagger UI) lit /openapi.yaml.
   // Déclarées avant le validateur : ces routes ne font pas partie du contrat.
   app.get("/openapi.yaml", (req, res) => res.type("application/yaml").sendFile(CONTRAT));
-  app.get("/docs", (req, res) => res.redirect(301, "/docs/"));
   app.use("/docs", express.static(path.join(racine, "docs")));
 
   app.use(express.json());
