@@ -5,17 +5,28 @@ export const BASE_PROBLEMES = "https://api.thermodoc.example/problemes/";
 
 /** Erreur métier : le code lève, le gestionnaire global la transforme en problem+json. */
 export class ProblemeHttp extends Error {
-  constructor(status, slug, title, detail, extensions = {}) {
+  constructor(status, slug, title, detail, extensions = {}, entetes = {}) {
     super(detail);
     this.status = status;
     this.slug = slug;
     this.title = title;
     this.extensions = extensions;
+    this.entetes = entetes; // ex. WWW-Authenticate sur un 401
   }
 }
 
 export const introuvable = (detail) =>
   new ProblemeHttp(404, "ressource-introuvable", "Ressource introuvable", detail);
+
+/** 401 : porte toujours WWW-Authenticate (RFC 9110), au format Bearer (RFC 6750). */
+export const nonAuthentifie = (detail, jetonInvalide = false, schema = "Bearer") =>
+  new ProblemeHttp(401, "non-authentifie", "Authentification requise", detail, {}, {
+    "WWW-Authenticate": jetonInvalide
+      ? `${schema} realm="thermodoc", error="invalid_token", error_description="${detail.replace(/"/g, "'")}"`
+      : `${schema} realm="thermodoc"`,
+  });
+
+export const accesRefuse = (detail) => new ProblemeHttp(403, "acces-refuse", "Accès refusé", detail);
 
 /** Erreurs du validateur OpenAPI : un chemin comme "/body/type" devient un JSON Pointer "#/type". */
 function versErreursDeChamp(erreurs = []) {
@@ -28,11 +39,12 @@ function versErreursDeChamp(erreurs = []) {
   });
 }
 
-/** Transforme n'importe quelle erreur en { status, corps } au format problem details. */
+/** Transforme n'importe quelle erreur en { status, corps, entetes } au format problem details. */
 export function versProbleme(err) {
   if (err instanceof ProblemeHttp) {
     return {
       status: err.status,
+      entetes: err.entetes,
       corps: { type: BASE_PROBLEMES + err.slug, title: err.title, status: err.status, detail: err.message, ...err.extensions },
     };
   }

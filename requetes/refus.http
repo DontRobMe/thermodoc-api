@@ -1,0 +1,134 @@
+### ThermoDoc · refus d'accès, à rejouer à la main
+# Extension VS Code « REST Client » (humao.rest-client) : cliquer sur « Send Request » au-dessus de chaque requête.
+# Lancer l'API avant : npm start. Les jetons sont repris automatiquement des connexions ci-dessous.
+# Les mêmes cas sont automatisés dans test/api.test.js.
+
+@base = http://localhost:3000/v1
+
+### ------------------------------------------------------------ connexions
+# @name lea
+POST {{base}}/jetons
+Content-Type: application/json
+
+{ "email": "lea.moreau@thermodoc.example", "motDePasse": "Particulier-Lea-26" }
+
+###
+# @name hugo
+POST {{base}}/jetons
+Content-Type: application/json
+
+{ "email": "hugo.petit@thermodoc.example", "motDePasse": "Particulier-Hugo-26" }
+
+###
+# @name karim
+POST {{base}}/jetons
+Content-Type: application/json
+
+{ "email": "karim.benali@thermodoc.example", "motDePasse": "Chauffagiste-F28!" }
+
+###
+# @name julie
+POST {{base}}/jetons
+Content-Type: application/json
+
+{ "email": "julie.martin@thermodoc.example", "motDePasse": "chaudiere-F28-ok!" }
+
+### Attendu : 401 identifiants-invalides
+POST {{base}}/jetons
+Content-Type: application/json
+
+{ "email": "lea.moreau@thermodoc.example", "motDePasse": "mauvais" }
+
+### ------------------------------------------------------------ 1. sans jeton → 401 + WWW-Authenticate
+GET {{base}}/appareils/a-1187
+
+### Attendu : 401
+POST {{base}}/appareils/a-1187/interventions
+Content-Type: application/json
+
+{ "type": "entretien", "date": "2026-12-01T09:00:00+01:00" }
+
+### Attendu : 401 (route pas encore codée : le refus passe avant le 501)
+POST {{base}}/marques
+Content-Type: application/json
+
+{ "nom": "Atlantic" }
+
+### ------------------------------------------------------------ 2. jeton modifié → 401
+# Le jeton de Léa, avec « x » ajouté à la fin : la signature ne correspond plus
+GET {{base}}/appareils
+Authorization: Bearer {{lea.response.body.accessToken}}x
+
+### ------------------------------------------------------------ 3. objet d'un autre → 404
+# Hugo (B) demande l'appareil de Léa (A)
+GET {{base}}/appareils/a-1187
+Authorization: Bearer {{hugo.response.body.accessToken}}
+
+### Attendu : 404 (l'historique de l'appareil de Léa)
+GET {{base}}/appareils/a-1187/interventions
+Authorization: Bearer {{hugo.response.body.accessToken}}
+
+### Attendu : 404 (le compte de Léa)
+GET {{base}}/utilisateurs/u-301
+Authorization: Bearer {{hugo.response.body.accessToken}}
+
+### Contrôle : 200 (Léa sur son propre appareil)
+GET {{base}}/appareils/a-1187
+Authorization: Bearer {{lea.response.body.accessToken}}
+
+### ------------------------------------------------------------ 4. mauvais rôle → 403
+# Léa (particulier) déclare une intervention : acces-refuse
+POST {{base}}/appareils/a-1187/interventions
+Authorization: Bearer {{lea.response.body.accessToken}}
+Content-Type: application/json
+
+{ "type": "entretien", "date": "2026-12-01T09:00:00+01:00" }
+
+### Attendu : 403 compte-non-valide (Julie, chauffagiste pas encore validée)
+POST {{base}}/appareils/a-1187/interventions
+Authorization: Bearer {{julie.response.body.accessToken}}
+Content-Type: application/json
+
+{ "type": "entretien", "date": "2026-12-01T09:00:00+01:00" }
+
+### Attendu : 403 (Karim, chauffagiste, n'administre pas le catalogue)
+POST {{base}}/marques
+Authorization: Bearer {{karim.response.body.accessToken}}
+Content-Type: application/json
+
+{ "nom": "Atlantic" }
+
+### ------------------------------------------------------------ la règle métier : documents professionnels
+# Anonyme : 401
+GET {{base}}/documents/d-311
+
+### Léa (particulier) : 403 acces-reserve-professionnel
+GET {{base}}/documents/d-311
+Authorization: Bearer {{lea.response.body.accessToken}}
+
+### Karim (chauffagiste validé) : 200
+GET {{base}}/documents/d-311
+Authorization: Bearer {{karim.response.body.accessToken}}
+
+### ------------------------------------------------------------ thermostat
+# Clé du thermostat de a-1187 sur l'appareil de Hugo : 404
+POST {{base}}/appareils/a-1203/alertes
+X-Cle-Appareil: thermo-a1187-7f3c9e2b5d41a8c6
+Content-Type: application/json
+
+{ "code": "U4", "survenueLe": "2026-12-11T06:42:10+01:00" }
+
+### Sa clé, son appareil : 201
+POST {{base}}/appareils/a-1187/alertes
+X-Cle-Appareil: thermo-a1187-7f3c9e2b5d41a8c6
+Content-Type: application/json
+
+{ "code": "F28", "survenueLe": "2026-12-11T06:42:10+01:00" }
+
+### ------------------------------------------------------------ le succès, pour comparer
+# Karim déclare une réparation sur l'appareil de Léa : 201 + Location
+POST {{base}}/appareils/a-1187/interventions
+Authorization: Bearer {{karim.response.body.accessToken}}
+Content-Type: application/json
+
+{ "type": "reparation", "date": "2026-12-08T10:30:00+01:00", "piecesChangees": ["p-77"], "codePanne": "F28" }

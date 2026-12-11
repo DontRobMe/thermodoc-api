@@ -1,4 +1,4 @@
-> **Archive de la journée 1.** Depuis la journée 2, la source de vérité est `openapi.yaml`.
+> **Document de conception initial.** La source de vérité est désormais `openapi.yaml`.
 > Changement depuis cette version : une requête hors contrat donne **400** `requete-invalide`, et 422 est réservé aux règles métier.
 
 # ThermoDoc – API de documentation et de dépannage des chaudières et pompes à chaleur

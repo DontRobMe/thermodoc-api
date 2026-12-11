@@ -13,7 +13,7 @@ info:
 
     **Conventions :** JSON en camelCase, identifiants en chaînes, dates ISO 8601 avec fuseau, listes `{elements, pagination}` avec 100 éléments par page au plus.
 
-    **Sécurité :** les colonnes « Qui » sont décrites dans le texte ; `securitySchemes` sera rempli à la journée 3.
+    **Sécurité :** tout est protégé par défaut (`security` à la racine) ; les exceptions publiques sont écrites `security: []`. Chaque requête est vérifiée dans cet ordre : **401** jeton absent, modifié ou expiré ; **403** pas le scope (ou compte non validé) ; **404** objet inexistant ou appartenant à un autre.
   contact:
     name: Équipe API ThermoDoc
     email: api@thermodoc.example
@@ -25,6 +25,8 @@ servers:
 - url: http://localhost:4010
   description: Mock Prism, pour développer sans backend
 tags:
+- name: Authentification
+  description: Connexion et jetons d'accès
 - name: Marques
   description: Fabricants
 - name: Modèles
@@ -44,13 +46,62 @@ tags:
 - name: Utilisateurs
   description: Comptes et validation des chauffagistes
 paths:
+  /jetons:
+    post:
+      operationId: creerJeton
+      summary: 'Se connecter : obtenir un jeton d''accès'
+      tags:
+      - Authentification
+      security: []
+      description: |-
+        **Qui :** tous.
+
+        Vérifie le mot de passe (Argon2id) et renvoie un jeton d'accès JWT de **15 minutes**. Ses scopes dépendent du rôle (et, pour un chauffagiste, de la validation de son compte). Pas de jeton de rafraîchissement : on se reconnecte.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NouveauJeton'
+            examples:
+              karim:
+                summary: Karim, chauffagiste validé, se connecte
+                value:
+                  email: karim.benali@thermodoc.example
+                  motDePasse: Chauffagiste-F28!
+      responses:
+        '200':
+          description: OK
+          headers:
+            Cache-Control:
+              description: Aucun jeton en cache
+              required: true
+              schema:
+                type: string
+              example: no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Jeton'
+              example:
+                accessToken: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ1LTIwOCIsInJvbGUiOiJjaGF1ZmZhZ2lzdGUifQ.exemple
+                tokenType: Bearer
+                expiresIn: 900
+                scope: appareils:lecture appareils:ecriture interventions:ecriture documents:professionnels
+        '400':
+          $ref: '#/components/responses/RequeteInvalide'
+        '401':
+          $ref: '#/components/responses/IdentifiantsInvalides'
+        '415':
+          $ref: '#/components/responses/FormatNonSupporte'
   /marques:
     get:
       operationId: listerMarques
       summary: Lister les marques
       tags:
       - Marques
-      description: '**Qui :** tous (contrôlé à partir de la journée 3).'
+      security: []
+      description: '**Qui :** tous.'
       parameters:
       - $ref: '#/components/parameters/Page'
       - $ref: '#/components/parameters/Limite'
@@ -81,7 +132,11 @@ paths:
       summary: Ajouter une marque
       tags:
       - Marques
-      description: '**Qui :** administrateur (contrôlé à partir de la journée 3).'
+      security:
+      - jetonUtilisateur: []
+      description: '**Qui :** administrateur. **Scope :** `catalogue:ecriture`.'
+      x-scopes:
+      - catalogue:ecriture
       requestBody:
         required: true
         content:
@@ -127,7 +182,8 @@ paths:
       summary: Consulter une marque
       tags:
       - Marques
-      description: '**Qui :** tous (contrôlé à partir de la journée 3).'
+      security: []
+      description: '**Qui :** tous.'
       parameters:
       - $ref: '#/components/parameters/IdMarque'
       responses:
@@ -151,7 +207,8 @@ paths:
       summary: Rechercher des modèles
       tags:
       - Modèles
-      description: '**Qui :** tous, grossiste partenaire (contrôlé à partir de la journée 3).'
+      security: []
+      description: '**Qui :** tous, grossiste partenaire.'
       parameters:
       - name: q
         in: query
@@ -213,7 +270,11 @@ paths:
       summary: Ajouter un modèle
       tags:
       - Modèles
-      description: '**Qui :** administrateur (contrôlé à partir de la journée 3).'
+      security:
+      - jetonUtilisateur: []
+      description: '**Qui :** administrateur. **Scope :** `catalogue:ecriture`.'
+      x-scopes:
+      - catalogue:ecriture
       requestBody:
         required: true
         content:
@@ -267,7 +328,8 @@ paths:
       summary: Consulter un modèle et ses liens
       tags:
       - Modèles
-      description: '**Qui :** tous, grossiste partenaire (contrôlé à partir de la journée 3).'
+      security: []
+      description: '**Qui :** tous, grossiste partenaire.'
       parameters:
       - $ref: '#/components/parameters/IdModele'
       responses:
@@ -301,7 +363,11 @@ paths:
       summary: Modifier le nom ou la gamme
       tags:
       - Modèles
-      description: '**Qui :** administrateur (contrôlé à partir de la journée 3).'
+      security:
+      - jetonUtilisateur: []
+      description: '**Qui :** administrateur. **Scope :** `catalogue:ecriture`.'
+      x-scopes:
+      - catalogue:ecriture
       parameters:
       - $ref: '#/components/parameters/IdModele'
       requestBody:
@@ -344,8 +410,11 @@ paths:
       summary: Lister les documents d'un modèle
       tags:
       - Documents
+      security:
+      - {}
+      - jetonUtilisateur: []
       description: |-
-        **Qui :** tous (contrôlé à partir de la journée 3).
+        **Qui :** tous ; les pros connectés voient aussi le lien des documents professionnels.
 
         Les documents professionnels apparaissent dans la liste, mais sans lien `fichier` pour un appelant qui n'y a pas accès.
       parameters:
@@ -394,6 +463,8 @@ paths:
                   total: 2
         '400':
           $ref: '#/components/responses/RequeteInvalide'
+        '401':
+          $ref: '#/components/responses/NonAuthentifie'
         '404':
           $ref: '#/components/responses/Introuvable'
     post:
@@ -401,7 +472,11 @@ paths:
       summary: Ajouter un document PDF
       tags:
       - Documents
-      description: '**Qui :** administrateur (contrôlé à partir de la journée 3).'
+      security:
+      - jetonUtilisateur: []
+      description: '**Qui :** administrateur. **Scope :** `catalogue:ecriture`.'
+      x-scopes:
+      - catalogue:ecriture
       parameters:
       - $ref: '#/components/parameters/IdModele'
       requestBody:
@@ -462,8 +537,11 @@ paths:
       summary: Lire un document (JSON ou PDF)
       tags:
       - Documents
+      security:
+      - {}
+      - jetonUtilisateur: []
       description: |-
-        **Qui :** tous ; chauffagiste validé si le document est professionnel (contrôlé à partir de la journée 3).
+        **Qui :** tous pour un document public ; chauffagiste validé ou administrateur pour un document professionnel.
 
         Négociation de contenu : `Accept: application/json` renvoie la description, `Accept: application/pdf` le fichier. Document professionnel : 401 sans connexion, 403 `acces-reserve-professionnel` si l'utilisateur connecté n'est pas un chauffagiste validé.
       parameters:
@@ -501,7 +579,8 @@ paths:
       summary: Lister les codes panne d'un modèle
       tags:
       - Codes panne
-      description: '**Qui :** tous (contrôlé à partir de la journée 3).'
+      security: []
+      description: '**Qui :** tous.'
       parameters:
       - $ref: '#/components/parameters/IdModele'
       - $ref: '#/components/parameters/Page'
@@ -532,7 +611,11 @@ paths:
       summary: Ajouter un code panne
       tags:
       - Codes panne
-      description: '**Qui :** administrateur (contrôlé à partir de la journée 3).'
+      security:
+      - jetonUtilisateur: []
+      description: '**Qui :** administrateur. **Scope :** `catalogue:ecriture`.'
+      x-scopes:
+      - catalogue:ecriture
       parameters:
       - $ref: '#/components/parameters/IdModele'
       requestBody:
@@ -594,8 +677,9 @@ paths:
       summary: Diagnostiquer un code panne
       tags:
       - Codes panne
+      security: []
       description: |-
-        **Qui :** tous (contrôlé à partir de la journée 3).
+        **Qui :** tous.
 
         Un code n'existe que dans un modèle : F28 n'a pas le même sens chez deux fabricants. **Implémenté.**
       parameters:
@@ -633,7 +717,8 @@ paths:
       summary: Lister les pièces compatibles
       tags:
       - Pièces
-      description: '**Qui :** tous, grossiste partenaire (contrôlé à partir de la journée 3).'
+      security: []
+      description: '**Qui :** tous, grossiste partenaire.'
       parameters:
       - $ref: '#/components/parameters/IdModele'
       - $ref: '#/components/parameters/Page'
@@ -667,7 +752,8 @@ paths:
       summary: Consulter une pièce
       tags:
       - Pièces
-      description: '**Qui :** tous, grossiste partenaire (contrôlé à partir de la journée 3).'
+      security: []
+      description: '**Qui :** tous, grossiste partenaire.'
       parameters:
       - $ref: '#/components/parameters/IdPiece'
       responses:
@@ -692,7 +778,11 @@ paths:
       summary: Ajouter une pièce
       tags:
       - Pièces
-      description: '**Qui :** administrateur (contrôlé à partir de la journée 3).'
+      security:
+      - jetonUtilisateur: []
+      description: '**Qui :** administrateur. **Scope :** `catalogue:ecriture`.'
+      x-scopes:
+      - catalogue:ecriture
       requestBody:
         required: true
         content:
@@ -746,10 +836,14 @@ paths:
       summary: Retrouver un appareil (scan du QR code)
       tags:
       - Appareils
+      security:
+      - jetonUtilisateur: []
       description: |-
-        **Qui :** chauffagiste (contrôlé à partir de la journée 3).
+        **Qui :** particulier (ses appareils seulement), chauffagiste validé, administrateur. **Scope :** `appareils:lecture`.
 
         Un QR code inconnu renvoie **200 avec `elements: []`** : la recherche a réussi, elle n'a rien trouvé.
+      x-scopes:
+      - appareils:lecture
       parameters:
       - name: qr
         in: query
@@ -773,6 +867,7 @@ paths:
                   modeleId: m-42
                   numeroSerie: '21304500100078'
                   qr: TD-8F3K2Q
+                  proprietaireId: u-301
                 pagination:
                   page: 1
                   limit: 20
@@ -788,7 +883,11 @@ paths:
       summary: Enregistrer un appareil installé
       tags:
       - Appareils
-      description: '**Qui :** chauffagiste validé (contrôlé à partir de la journée 3).'
+      security:
+      - jetonUtilisateur: []
+      description: '**Qui :** chauffagiste validé. **Scope :** `appareils:ecriture`.'
+      x-scopes:
+      - appareils:ecriture
       requestBody:
         required: true
         content:
@@ -797,7 +896,7 @@ paths:
               $ref: '#/components/schemas/NouvelAppareil'
             examples:
               altherma-toulouse:
-                summary: Enregistrer une PAC installée aujourd'hui
+                summary: Enregistrer une PAC installée aujourd'hui chez Hugo
                 value:
                   modeleId: m-57
                   numeroSerie: DK2026A00451
@@ -806,6 +905,7 @@ paths:
                     rue: 4 allée des Pins
                     codePostal: '31200'
                     ville: Toulouse
+                  proprietaireId: u-302
       responses:
         '201':
           description: Créé ; l'en-tête Location donne l'adresse de la nouvelle ressource
@@ -831,6 +931,7 @@ paths:
                   codePostal: '31200'
                   ville: Toulouse
                 qr: TD-Q7M1ZP
+                proprietaireId: u-302
         '400':
           $ref: '#/components/responses/RequeteInvalide'
         '401':
@@ -849,7 +950,11 @@ paths:
       summary: Consulter un appareil installé
       tags:
       - Appareils
-      description: '**Qui :** chauffagiste (contrôlé à partir de la journée 3).'
+      security:
+      - jetonUtilisateur: []
+      description: '**Qui :** particulier (le sien seulement), chauffagiste validé, administrateur. **Scope :** `appareils:lecture`. **Propriété :** l''appareil d''un autre particulier répond **404**, comme un appareil inexistant.'
+      x-scopes:
+      - appareils:lecture
       parameters:
       - $ref: '#/components/parameters/IdAppareil'
       responses:
@@ -877,6 +982,7 @@ paths:
                     href: /v1/appareils/a-1187/interventions
                   alertes:
                     href: /v1/appareils/a-1187/alertes
+                proprietaireId: u-301
         '401':
           $ref: '#/components/responses/NonAuthentifie'
         '403':
@@ -889,7 +995,11 @@ paths:
       summary: Historique des interventions
       tags:
       - Interventions
-      description: '**Qui :** chauffagiste (contrôlé à partir de la journée 3).'
+      security:
+      - jetonUtilisateur: []
+      description: '**Qui :** particulier (son appareil seulement), chauffagiste validé, administrateur. **Scope :** `appareils:lecture`. **Propriété :** pour un particulier, l''appareil doit lui appartenir (sinon 404).'
+      x-scopes:
+      - appareils:lecture
       parameters:
       - $ref: '#/components/parameters/IdAppareil'
       - name: tri
@@ -948,10 +1058,14 @@ paths:
       summary: Déclarer une intervention
       tags:
       - Interventions
+      security:
+      - jetonUtilisateur: []
       description: |-
-        **Qui :** chauffagiste validé (contrôlé à partir de la journée 3).
+        **Qui :** chauffagiste validé. **Scope :** `interventions:ecriture`.
 
         Le corps est **soit un entretien, soit une réparation** (`oneOf` + `discriminator` sur `type`) : une réparation sans pièce est refusée par le contrat (400). Règles vérifiées dans le code (422) : la date n'est pas dans le futur, chaque pièce est compatible avec le modèle de l'appareil. **Implémenté.**
+      x-scopes:
+      - interventions:ecriture
       parameters:
       - $ref: '#/components/parameters/IdAppareil'
       requestBody:
@@ -1009,7 +1123,7 @@ paths:
         '401':
           $ref: '#/components/responses/NonAuthentifie'
         '403':
-          $ref: '#/components/responses/CompteNonValide'
+          $ref: '#/components/responses/AccesRefuse'
         '404':
           $ref: '#/components/responses/Introuvable'
         '415':
@@ -1022,7 +1136,11 @@ paths:
       summary: Consulter une intervention
       tags:
       - Interventions
-      description: '**Qui :** chauffagiste (contrôlé à partir de la journée 3).'
+      security:
+      - jetonUtilisateur: []
+      description: '**Qui :** particulier (son appareil seulement), chauffagiste validé, administrateur. **Scope :** `appareils:lecture`. **Propriété :** pour un particulier, l''intervention doit concerner un de ses appareils (sinon 404).'
+      x-scopes:
+      - appareils:lecture
       parameters:
       - $ref: '#/components/parameters/IdIntervention'
       responses:
@@ -1057,7 +1175,11 @@ paths:
       summary: Lister les alertes d'un appareil
       tags:
       - Alertes
-      description: '**Qui :** chauffagiste (contrôlé à partir de la journée 3).'
+      security:
+      - jetonUtilisateur: []
+      description: '**Qui :** particulier (son appareil seulement), chauffagiste validé, administrateur. **Scope :** `appareils:lecture`. **Propriété :** pour un particulier, l''appareil doit lui appartenir (sinon 404).'
+      x-scopes:
+      - appareils:lecture
       parameters:
       - $ref: '#/components/parameters/IdAppareil'
       - $ref: '#/components/parameters/Page'
@@ -1092,8 +1214,10 @@ paths:
       summary: Signaler un code panne (thermostat)
       tags:
       - Alertes
+      security:
+      - cleThermostat: []
       description: |-
-        **Qui :** le thermostat de cet appareil (contrôlé à partir de la journée 3).
+        **Qui :** le thermostat de cet appareil (clé X-Cle-Appareil). **Propriété :** un thermostat ne signale que pour l'appareil de sa clé : un autre appareil répond 404.
 
         Un code inconnu est quand même enregistré (`codeReconnu: false`) : aucune alerte n'est perdue.
       parameters:
@@ -1139,8 +1263,6 @@ paths:
           $ref: '#/components/responses/RequeteInvalide'
         '401':
           $ref: '#/components/responses/NonAuthentifie'
-        '403':
-          $ref: '#/components/responses/AccesRefuse'
         '404':
           $ref: '#/components/responses/Introuvable'
         '415':
@@ -1151,7 +1273,11 @@ paths:
       summary: Consulter une alerte
       tags:
       - Alertes
-      description: '**Qui :** chauffagiste (contrôlé à partir de la journée 3).'
+      security:
+      - jetonUtilisateur: []
+      description: '**Qui :** particulier (son appareil seulement), chauffagiste validé, administrateur. **Scope :** `appareils:lecture`. **Propriété :** pour un particulier, l''alerte doit concerner un de ses appareils (sinon 404).'
+      x-scopes:
+      - appareils:lecture
       parameters:
       - $ref: '#/components/parameters/IdAlerte'
       responses:
@@ -1180,7 +1306,8 @@ paths:
       summary: Créer un compte
       tags:
       - Utilisateurs
-      description: '**Qui :** tous (contrôlé à partir de la journée 3).'
+      security: []
+      description: '**Qui :** tous.'
       requestBody:
         required: true
         content:
@@ -1228,7 +1355,11 @@ paths:
       summary: Lister les comptes (ex. à valider)
       tags:
       - Utilisateurs
-      description: '**Qui :** administrateur (contrôlé à partir de la journée 3).'
+      security:
+      - jetonUtilisateur: []
+      description: '**Qui :** administrateur. **Scope :** `utilisateurs:gestion`.'
+      x-scopes:
+      - utilisateurs:gestion
       parameters:
       - name: role
         in: query
@@ -1237,7 +1368,7 @@ paths:
           $ref: '#/components/schemas/Role'
       - name: valide
         in: query
-        description: Compte validé ?
+        description: Filtre sur la validation du compte
         schema:
           type: boolean
         example: false
@@ -1272,7 +1403,9 @@ paths:
       summary: Consulter un utilisateur
       tags:
       - Utilisateurs
-      description: '**Qui :** administrateur, ou l''utilisateur lui-même (contrôlé à partir de la journée 3).'
+      security:
+      - jetonUtilisateur: []
+      description: '**Qui :** l''utilisateur lui-même, ou l''administrateur. **Propriété :** le compte de quelqu''un d''autre répond 404 (sauf pour l''administrateur).'
       parameters:
       - $ref: '#/components/parameters/IdUtilisateur'
       responses:
@@ -1295,8 +1428,6 @@ paths:
                     methode: POST
         '401':
           $ref: '#/components/responses/NonAuthentifie'
-        '403':
-          $ref: '#/components/responses/AccesRefuse'
         '404':
           $ref: '#/components/responses/Introuvable'
   /utilisateurs/moi:
@@ -1305,7 +1436,9 @@ paths:
       summary: Mon profil
       tags:
       - Utilisateurs
-      description: '**Qui :** utilisateur connecté (contrôlé à partir de la journée 3).'
+      security:
+      - jetonUtilisateur: []
+      description: '**Qui :** utilisateur connecté.'
       responses:
         '200':
           description: OK
@@ -1328,10 +1461,14 @@ paths:
       summary: Valider un compte chauffagiste
       tags:
       - Utilisateurs
+      security:
+      - jetonUtilisateur: []
       description: |-
-        **Qui :** administrateur (contrôlé à partir de la journée 3).
+        **Qui :** administrateur. **Scope :** `utilisateurs:gestion`.
 
         Une action métier devenue ressource : pas de `PATCH {"valide": true}`.
+      x-scopes:
+      - utilisateurs:gestion
       parameters:
       - $ref: '#/components/parameters/IdUtilisateur'
       requestBody:
@@ -1379,7 +1516,20 @@ paths:
           $ref: '#/components/responses/FormatNonSupporte'
         '422':
           $ref: '#/components/responses/CompteNonChauffagiste'
+security:
+- jetonUtilisateur: []
 components:
+  securitySchemes:
+    jetonUtilisateur:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: 'Jeton d''accès obtenu par `POST /jetons` : JWT HS256, 15 minutes, `iss` et `aud` vérifiés. Le scope exigé par une opération est dans son extension `x-scopes` (OpenAPI ne range des scopes dans `security` que pour OAuth 2.0 et OpenID Connect) ; il doit figurer dans le claim `scope` du jeton.'
+    cleThermostat:
+      type: apiKey
+      in: header
+      name: X-Cle-Appareil
+      description: Clé propre à chaque thermostat connecté ; elle ne vaut que pour son appareil
   schemas:
     Pagination:
       type: object
@@ -1735,6 +1885,7 @@ components:
       - id
       - numeroSerie
       - qr
+      - proprietaireId
       properties:
         id:
           type: string
@@ -1761,6 +1912,9 @@ components:
           pattern: ^TD-[A-Z0-9]{6}$
           examples:
           - TD-8F3K2Q
+        proprietaireId:
+          type: string
+          description: 'Le particulier chez qui l''appareil est installé : prouve la propriété'
         liens:
           $ref: '#/components/schemas/Liens'
     NouvelAppareil:
@@ -1770,6 +1924,7 @@ components:
       - numeroSerie
       - dateInstallation
       - adresse
+      - proprietaireId
       properties:
         modeleId:
           type: string
@@ -1783,7 +1938,53 @@ components:
           format: date
         adresse:
           $ref: '#/components/schemas/Adresse'
+        proprietaireId:
+          type: string
+          description: Identifiant du compte particulier du client
+          minLength: 1
       additionalProperties: false
+    NouveauJeton:
+      type: object
+      required:
+      - email
+      - motDePasse
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 254
+        motDePasse:
+          type: string
+          minLength: 1
+          maxLength: 128
+          writeOnly: true
+      additionalProperties: false
+    Jeton:
+      type: object
+      required:
+      - accessToken
+      - tokenType
+      - expiresIn
+      - scope
+      properties:
+        accessToken:
+          type: string
+          description: 'JWT signé HS256 : sub, role, scope, iss, aud, iat, exp'
+          readOnly: true
+        tokenType:
+          type: string
+          const: Bearer
+          readOnly: true
+        expiresIn:
+          type: integer
+          minimum: 1
+          maximum: 900
+          readOnly: true
+          description: 'Durée de vie en secondes : 15 minutes au plus'
+        scope:
+          type: string
+          description: Scopes accordés, séparés par des espaces
+          readOnly: true
     Intervention:
       type: object
       required:
@@ -2333,33 +2534,72 @@ components:
                 status: 400
                 detail: Le corps JSON est illisible (virgule en trop ?).
     NonAuthentifie:
-      description: Authentification requise
+      description: Jeton (ou clé) absent, modifié ou expiré
       content:
         application/problem+json:
           schema:
             $ref: '#/components/schemas/Probleme'
-          example:
-            type: https://api.thermodoc.example/problemes/non-authentifie
-            title: Authentification requise
-            status: 401
-            detail: Connectez-vous pour accéder à cette ressource.
+          examples:
+            jeton-absent:
+              summary: Aucun jeton
+              value:
+                type: https://api.thermodoc.example/problemes/non-authentifie
+                title: Authentification requise
+                status: 401
+                detail: 'Connectez-vous (POST /jetons) et envoyez Authorization: Bearer <jeton>.'
+            jeton-invalide:
+              summary: Jeton modifié ou expiré
+              value:
+                type: https://api.thermodoc.example/problemes/non-authentifie
+                title: Authentification requise
+                status: 401
+                detail: 'Le jeton est invalide ou a expiré : reconnectez-vous.'
       headers:
         WWW-Authenticate:
-          description: Méthode d'authentification attendue (journée 3)
+          description: Méthode d'authentification attendue (RFC 9110, format Bearer RFC 6750)
+          required: true
           schema:
             type: string
-          example: Bearer realm="thermodoc"
-    AccesRefuse:
-      description: Votre rôle ne permet pas cette action
+          example: Bearer realm="thermodoc", error="invalid_token"
+    IdentifiantsInvalides:
+      description: E-mail ou mot de passe incorrect
       content:
         application/problem+json:
           schema:
             $ref: '#/components/schemas/Probleme'
           example:
-            type: https://api.thermodoc.example/problemes/acces-refuse
-            title: Accès refusé
-            status: 403
-            detail: Seul un administrateur peut faire cette action.
+            type: https://api.thermodoc.example/problemes/identifiants-invalides
+            title: Identifiants invalides
+            status: 401
+            detail: E-mail ou mot de passe incorrect.
+      headers:
+        WWW-Authenticate:
+          description: Méthode d'authentification attendue (RFC 9110, format Bearer RFC 6750)
+          required: true
+          schema:
+            type: string
+          example: Bearer realm="thermodoc", error="invalid_token"
+    AccesRefuse:
+      description: Connecté, mais pas le droit de faire cette action
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Probleme'
+          examples:
+            role:
+              summary: Le jeton n'a pas le scope exigé
+              value:
+                type: https://api.thermodoc.example/problemes/acces-refuse
+                title: Accès refusé
+                status: 403
+                detail: Cette action exige le scope catalogue:ecriture.
+            compte-non-valide:
+              summary: Chauffagiste pas encore validé
+              value:
+                type: https://api.thermodoc.example/problemes/compte-non-valide
+                title: Compte non validé
+                status: 403
+                detail: Votre compte chauffagiste doit être validé par l'administrateur.
     AccesReserveProfessionnel:
       description: Document réservé aux chauffagistes validés
       content:
@@ -2371,19 +2611,8 @@ components:
             title: Document réservé aux professionnels
             status: 403
             detail: Le schéma électrique de l'Isotwin 30 est réservé aux chauffagistes dont le compte a été validé.
-    CompteNonValide:
-      description: Compte chauffagiste pas encore validé
-      content:
-        application/problem+json:
-          schema:
-            $ref: '#/components/schemas/Probleme'
-          example:
-            type: https://api.thermodoc.example/problemes/compte-non-valide
-            title: Compte non validé
-            status: 403
-            detail: Votre compte doit être validé par l'administrateur avant de déclarer une intervention.
     Introuvable:
-      description: Ressource introuvable
+      description: Ressource introuvable, ou appartenant à quelqu'un d'autre (son existence reste cachée)
       content:
         application/problem+json:
           schema:
@@ -2392,7 +2621,7 @@ components:
             type: https://api.thermodoc.example/problemes/ressource-introuvable
             title: Ressource introuvable
             status: 404
-            detail: Aucun appareil n'a l'identifiant a-9999.
+            detail: Aucun appareil n'a l'identifiant a-1203.
     CodePanneInconnu:
       description: Modèle inconnu, ou code panne inconnu pour ce modèle
       content:

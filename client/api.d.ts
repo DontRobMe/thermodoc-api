@@ -4,6 +4,28 @@
  */
 
 export interface paths {
+    "/jetons": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Se connecter : obtenir un jeton d'accès
+         * @description **Qui :** tous.
+         *
+         *     Vérifie le mot de passe (Argon2id) et renvoie un jeton d'accès JWT de **15 minutes**. Ses scopes dépendent du rôle (et, pour un chauffagiste, de la validation de son compte). Pas de jeton de rafraîchissement : on se reconnecte.
+         */
+        post: operations["creerJeton"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/marques": {
         parameters: {
             query?: never;
@@ -13,13 +35,13 @@ export interface paths {
         };
         /**
          * Lister les marques
-         * @description **Qui :** tous (contrôlé à partir de la journée 3).
+         * @description **Qui :** tous.
          */
         get: operations["listerMarques"];
         put?: never;
         /**
          * Ajouter une marque
-         * @description **Qui :** administrateur (contrôlé à partir de la journée 3).
+         * @description **Qui :** administrateur. **Scope :** `catalogue:ecriture`.
          */
         post: operations["creerMarque"];
         delete?: never;
@@ -37,7 +59,7 @@ export interface paths {
         };
         /**
          * Consulter une marque
-         * @description **Qui :** tous (contrôlé à partir de la journée 3).
+         * @description **Qui :** tous.
          */
         get: operations["lireMarque"];
         put?: never;
@@ -57,13 +79,13 @@ export interface paths {
         };
         /**
          * Rechercher des modèles
-         * @description **Qui :** tous, grossiste partenaire (contrôlé à partir de la journée 3).
+         * @description **Qui :** tous, grossiste partenaire.
          */
         get: operations["rechercherModeles"];
         put?: never;
         /**
          * Ajouter un modèle
-         * @description **Qui :** administrateur (contrôlé à partir de la journée 3).
+         * @description **Qui :** administrateur. **Scope :** `catalogue:ecriture`.
          */
         post: operations["creerModele"];
         delete?: never;
@@ -81,7 +103,7 @@ export interface paths {
         };
         /**
          * Consulter un modèle et ses liens
-         * @description **Qui :** tous, grossiste partenaire (contrôlé à partir de la journée 3).
+         * @description **Qui :** tous, grossiste partenaire.
          */
         get: operations["lireModele"];
         put?: never;
@@ -91,7 +113,7 @@ export interface paths {
         head?: never;
         /**
          * Modifier le nom ou la gamme
-         * @description **Qui :** administrateur (contrôlé à partir de la journée 3).
+         * @description **Qui :** administrateur. **Scope :** `catalogue:ecriture`.
          */
         patch: operations["modifierModele"];
         trace?: never;
@@ -105,7 +127,7 @@ export interface paths {
         };
         /**
          * Lister les documents d'un modèle
-         * @description **Qui :** tous (contrôlé à partir de la journée 3).
+         * @description **Qui :** tous ; les pros connectés voient aussi le lien des documents professionnels.
          *
          *     Les documents professionnels apparaissent dans la liste, mais sans lien `fichier` pour un appelant qui n'y a pas accès.
          */
@@ -113,7 +135,7 @@ export interface paths {
         put?: never;
         /**
          * Ajouter un document PDF
-         * @description **Qui :** administrateur (contrôlé à partir de la journée 3).
+         * @description **Qui :** administrateur. **Scope :** `catalogue:ecriture`.
          */
         post: operations["ajouterDocument"];
         delete?: never;
@@ -131,7 +153,7 @@ export interface paths {
         };
         /**
          * Lire un document (JSON ou PDF)
-         * @description **Qui :** tous ; chauffagiste validé si le document est professionnel (contrôlé à partir de la journée 3).
+         * @description **Qui :** tous pour un document public ; chauffagiste validé ou administrateur pour un document professionnel.
          *
          *     Négociation de contenu : `Accept: application/json` renvoie la description, `Accept: application/pdf` le fichier. Document professionnel : 401 sans connexion, 403 `acces-reserve-professionnel` si l'utilisateur connecté n'est pas un chauffagiste validé.
          */
@@ -153,13 +175,13 @@ export interface paths {
         };
         /**
          * Lister les codes panne d'un modèle
-         * @description **Qui :** tous (contrôlé à partir de la journée 3).
+         * @description **Qui :** tous.
          */
         get: operations["listerPannes"];
         put?: never;
         /**
          * Ajouter un code panne
-         * @description **Qui :** administrateur (contrôlé à partir de la journée 3).
+         * @description **Qui :** administrateur. **Scope :** `catalogue:ecriture`.
          */
         post: operations["creerPanne"];
         delete?: never;
@@ -177,7 +199,7 @@ export interface paths {
         };
         /**
          * Diagnostiquer un code panne
-         * @description **Qui :** tous (contrôlé à partir de la journée 3).
+         * @description **Qui :** tous.
          *
          *     Un code n'existe que dans un modèle : F28 n'a pas le même sens chez deux fabricants. **Implémenté.**
          */
@@ -199,7 +221,7 @@ export interface paths {
         };
         /**
          * Lister les pièces compatibles
-         * @description **Qui :** tous, grossiste partenaire (contrôlé à partir de la journée 3).
+         * @description **Qui :** tous, grossiste partenaire.
          */
         get: operations["listerPiecesCompatibles"];
         put?: never;
@@ -219,7 +241,7 @@ export interface paths {
         };
         /**
          * Consulter une pièce
-         * @description **Qui :** tous, grossiste partenaire (contrôlé à partir de la journée 3).
+         * @description **Qui :** tous, grossiste partenaire.
          */
         get: operations["lirePiece"];
         put?: never;
@@ -241,7 +263,7 @@ export interface paths {
         put?: never;
         /**
          * Ajouter une pièce
-         * @description **Qui :** administrateur (contrôlé à partir de la journée 3).
+         * @description **Qui :** administrateur. **Scope :** `catalogue:ecriture`.
          */
         post: operations["creerPiece"];
         delete?: never;
@@ -259,7 +281,7 @@ export interface paths {
         };
         /**
          * Retrouver un appareil (scan du QR code)
-         * @description **Qui :** chauffagiste (contrôlé à partir de la journée 3).
+         * @description **Qui :** particulier (ses appareils seulement), chauffagiste validé, administrateur. **Scope :** `appareils:lecture`.
          *
          *     Un QR code inconnu renvoie **200 avec `elements: []`** : la recherche a réussi, elle n'a rien trouvé.
          */
@@ -267,7 +289,7 @@ export interface paths {
         put?: never;
         /**
          * Enregistrer un appareil installé
-         * @description **Qui :** chauffagiste validé (contrôlé à partir de la journée 3).
+         * @description **Qui :** chauffagiste validé. **Scope :** `appareils:ecriture`.
          */
         post: operations["creerAppareil"];
         delete?: never;
@@ -285,7 +307,7 @@ export interface paths {
         };
         /**
          * Consulter un appareil installé
-         * @description **Qui :** chauffagiste (contrôlé à partir de la journée 3).
+         * @description **Qui :** particulier (le sien seulement), chauffagiste validé, administrateur. **Scope :** `appareils:lecture`. **Propriété :** l'appareil d'un autre particulier répond **404**, comme un appareil inexistant.
          */
         get: operations["lireAppareil"];
         put?: never;
@@ -305,13 +327,13 @@ export interface paths {
         };
         /**
          * Historique des interventions
-         * @description **Qui :** chauffagiste (contrôlé à partir de la journée 3).
+         * @description **Qui :** particulier (son appareil seulement), chauffagiste validé, administrateur. **Scope :** `appareils:lecture`. **Propriété :** pour un particulier, l'appareil doit lui appartenir (sinon 404).
          */
         get: operations["listerInterventions"];
         put?: never;
         /**
          * Déclarer une intervention
-         * @description **Qui :** chauffagiste validé (contrôlé à partir de la journée 3).
+         * @description **Qui :** chauffagiste validé. **Scope :** `interventions:ecriture`.
          *
          *     Le corps est **soit un entretien, soit une réparation** (`oneOf` + `discriminator` sur `type`) : une réparation sans pièce est refusée par le contrat (400). Règles vérifiées dans le code (422) : la date n'est pas dans le futur, chaque pièce est compatible avec le modèle de l'appareil. **Implémenté.**
          */
@@ -331,7 +353,7 @@ export interface paths {
         };
         /**
          * Consulter une intervention
-         * @description **Qui :** chauffagiste (contrôlé à partir de la journée 3).
+         * @description **Qui :** particulier (son appareil seulement), chauffagiste validé, administrateur. **Scope :** `appareils:lecture`. **Propriété :** pour un particulier, l'intervention doit concerner un de ses appareils (sinon 404).
          */
         get: operations["lireIntervention"];
         put?: never;
@@ -351,13 +373,13 @@ export interface paths {
         };
         /**
          * Lister les alertes d'un appareil
-         * @description **Qui :** chauffagiste (contrôlé à partir de la journée 3).
+         * @description **Qui :** particulier (son appareil seulement), chauffagiste validé, administrateur. **Scope :** `appareils:lecture`. **Propriété :** pour un particulier, l'appareil doit lui appartenir (sinon 404).
          */
         get: operations["listerAlertes"];
         put?: never;
         /**
          * Signaler un code panne (thermostat)
-         * @description **Qui :** le thermostat de cet appareil (contrôlé à partir de la journée 3).
+         * @description **Qui :** le thermostat de cet appareil (clé X-Cle-Appareil). **Propriété :** un thermostat ne signale que pour l'appareil de sa clé : un autre appareil répond 404.
          *
          *     Un code inconnu est quand même enregistré (`codeReconnu: false`) : aucune alerte n'est perdue.
          */
@@ -377,7 +399,7 @@ export interface paths {
         };
         /**
          * Consulter une alerte
-         * @description **Qui :** chauffagiste (contrôlé à partir de la journée 3).
+         * @description **Qui :** particulier (son appareil seulement), chauffagiste validé, administrateur. **Scope :** `appareils:lecture`. **Propriété :** pour un particulier, l'alerte doit concerner un de ses appareils (sinon 404).
          */
         get: operations["lireAlerte"];
         put?: never;
@@ -397,13 +419,13 @@ export interface paths {
         };
         /**
          * Lister les comptes (ex. à valider)
-         * @description **Qui :** administrateur (contrôlé à partir de la journée 3).
+         * @description **Qui :** administrateur. **Scope :** `utilisateurs:gestion`.
          */
         get: operations["listerUtilisateurs"];
         put?: never;
         /**
          * Créer un compte
-         * @description **Qui :** tous (contrôlé à partir de la journée 3).
+         * @description **Qui :** tous.
          */
         post: operations["creerCompte"];
         delete?: never;
@@ -421,7 +443,7 @@ export interface paths {
         };
         /**
          * Consulter un utilisateur
-         * @description **Qui :** administrateur, ou l'utilisateur lui-même (contrôlé à partir de la journée 3).
+         * @description **Qui :** l'utilisateur lui-même, ou l'administrateur. **Propriété :** le compte de quelqu'un d'autre répond 404 (sauf pour l'administrateur).
          */
         get: operations["lireUtilisateur"];
         put?: never;
@@ -441,7 +463,7 @@ export interface paths {
         };
         /**
          * Mon profil
-         * @description **Qui :** utilisateur connecté (contrôlé à partir de la journée 3).
+         * @description **Qui :** utilisateur connecté.
          */
         get: operations["lireMonProfil"];
         put?: never;
@@ -463,7 +485,7 @@ export interface paths {
         put?: never;
         /**
          * Valider un compte chauffagiste
-         * @description **Qui :** administrateur (contrôlé à partir de la journée 3).
+         * @description **Qui :** administrateur. **Scope :** `utilisateurs:gestion`.
          *
          *     Une action métier devenue ressource : pas de `PATCH {"valide": true}`.
          */
@@ -602,6 +624,8 @@ export interface components {
             adresse?: components["schemas"]["Adresse"];
             /** @example TD-8F3K2Q */
             readonly qr: string;
+            /** @description Le particulier chez qui l'appareil est installé : prouve la propriété */
+            proprietaireId: string;
             liens?: components["schemas"]["Liens"];
         };
         NouvelAppareil: {
@@ -610,6 +634,23 @@ export interface components {
             /** Format: date */
             dateInstallation: string;
             adresse: components["schemas"]["Adresse"];
+            /** @description Identifiant du compte particulier du client */
+            proprietaireId: string;
+        };
+        NouveauJeton: {
+            /** Format: email */
+            email: string;
+            motDePasse: string;
+        };
+        Jeton: {
+            /** @description JWT signé HS256 : sub, role, scope, iss, aud, iat, exp */
+            readonly accessToken: string;
+            /** @constant */
+            readonly tokenType: "Bearer";
+            /** @description Durée de vie en secondes : 15 minutes au plus */
+            readonly expiresIn: number;
+            /** @description Scopes accordés, séparés par des espaces */
+            readonly scope: string;
         };
         Intervention: {
             /** @example i-5021 */
@@ -804,42 +845,48 @@ export interface components {
                 "application/problem+json": components["schemas"]["Probleme"];
             };
         };
-        /** @description Authentification requise */
+        /** @description Jeton (ou clé) absent, modifié ou expiré */
         NonAuthentifie: {
             headers: {
                 /**
-                 * @description Méthode d'authentification attendue (journée 3)
-                 * @example Bearer realm="thermodoc"
+                 * @description Méthode d'authentification attendue (RFC 9110, format Bearer RFC 6750)
+                 * @example Bearer realm="thermodoc", error="invalid_token"
                  */
-                "WWW-Authenticate"?: string;
+                "WWW-Authenticate": string;
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Probleme"];
+            };
+        };
+        /** @description E-mail ou mot de passe incorrect */
+        IdentifiantsInvalides: {
+            headers: {
+                /**
+                 * @description Méthode d'authentification attendue (RFC 9110, format Bearer RFC 6750)
+                 * @example Bearer realm="thermodoc", error="invalid_token"
+                 */
+                "WWW-Authenticate": string;
                 [name: string]: unknown;
             };
             content: {
                 /**
                  * @example {
-                 *       "type": "https://api.thermodoc.example/problemes/non-authentifie",
-                 *       "title": "Authentification requise",
+                 *       "type": "https://api.thermodoc.example/problemes/identifiants-invalides",
+                 *       "title": "Identifiants invalides",
                  *       "status": 401,
-                 *       "detail": "Connectez-vous pour accéder à cette ressource."
+                 *       "detail": "E-mail ou mot de passe incorrect."
                  *     }
                  */
                 "application/problem+json": components["schemas"]["Probleme"];
             };
         };
-        /** @description Votre rôle ne permet pas cette action */
+        /** @description Connecté, mais pas le droit de faire cette action */
         AccesRefuse: {
             headers: {
                 [name: string]: unknown;
             };
             content: {
-                /**
-                 * @example {
-                 *       "type": "https://api.thermodoc.example/problemes/acces-refuse",
-                 *       "title": "Accès refusé",
-                 *       "status": 403,
-                 *       "detail": "Seul un administrateur peut faire cette action."
-                 *     }
-                 */
                 "application/problem+json": components["schemas"]["Probleme"];
             };
         };
@@ -860,24 +907,7 @@ export interface components {
                 "application/problem+json": components["schemas"]["Probleme"];
             };
         };
-        /** @description Compte chauffagiste pas encore validé */
-        CompteNonValide: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                /**
-                 * @example {
-                 *       "type": "https://api.thermodoc.example/problemes/compte-non-valide",
-                 *       "title": "Compte non validé",
-                 *       "status": 403,
-                 *       "detail": "Votre compte doit être validé par l'administrateur avant de déclarer une intervention."
-                 *     }
-                 */
-                "application/problem+json": components["schemas"]["Probleme"];
-            };
-        };
-        /** @description Ressource introuvable */
+        /** @description Ressource introuvable, ou appartenant à quelqu'un d'autre (son existence reste cachée) */
         Introuvable: {
             headers: {
                 [name: string]: unknown;
@@ -888,7 +918,7 @@ export interface components {
                  *       "type": "https://api.thermodoc.example/problemes/ressource-introuvable",
                  *       "title": "Ressource introuvable",
                  *       "status": 404,
-                 *       "detail": "Aucun appareil n'a l'identifiant a-9999."
+                 *       "detail": "Aucun appareil n'a l'identifiant a-1203."
                  *     }
                  */
                 "application/problem+json": components["schemas"]["Probleme"];
@@ -1101,6 +1131,46 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    creerJeton: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NouveauJeton"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    /**
+                     * @description Aucun jeton en cache
+                     * @example no-store
+                     */
+                    "Cache-Control": string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "accessToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ1LTIwOCIsInJvbGUiOiJjaGF1ZmZhZ2lzdGUifQ.exemple",
+                     *       "tokenType": "Bearer",
+                     *       "expiresIn": 900,
+                     *       "scope": "appareils:lecture appareils:ecriture interventions:ecriture documents:professionnels"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Jeton"];
+                };
+            };
+            400: components["responses"]["RequeteInvalide"];
+            401: components["responses"]["IdentifiantsInvalides"];
+            415: components["responses"]["FormatNonSupporte"];
+        };
+    };
     listerMarques: {
         parameters: {
             query?: {
@@ -1507,6 +1577,7 @@ export interface operations {
                 };
             };
             400: components["responses"]["RequeteInvalide"];
+            401: components["responses"]["NonAuthentifie"];
             404: components["responses"]["Introuvable"];
         };
     };
@@ -1935,7 +2006,8 @@ export interface operations {
                      *           "id": "a-1187",
                      *           "modeleId": "m-42",
                      *           "numeroSerie": "21304500100078",
-                     *           "qr": "TD-8F3K2Q"
+                     *           "qr": "TD-8F3K2Q",
+                     *           "proprietaireId": "u-301"
                      *         }
                      *       ],
                      *       "pagination": {
@@ -1988,7 +2060,8 @@ export interface operations {
                      *         "codePostal": "31200",
                      *         "ville": "Toulouse"
                      *       },
-                     *       "qr": "TD-Q7M1ZP"
+                     *       "qr": "TD-Q7M1ZP",
+                     *       "proprietaireId": "u-302"
                      *     }
                      */
                     "application/json": components["schemas"]["Appareil"];
@@ -2046,7 +2119,8 @@ export interface operations {
                      *         "alertes": {
                      *           "href": "/v1/appareils/a-1187/alertes"
                      *         }
-                     *       }
+                     *       },
+                     *       "proprietaireId": "u-301"
                      *     }
                      */
                     "application/json": components["schemas"]["Appareil"];
@@ -2188,7 +2262,7 @@ export interface operations {
             };
             400: components["responses"]["RequeteInvalide"];
             401: components["responses"]["NonAuthentifie"];
-            403: components["responses"]["CompteNonValide"];
+            403: components["responses"]["AccesRefuse"];
             404: components["responses"]["Introuvable"];
             415: components["responses"]["FormatNonSupporte"];
             422: components["responses"]["InterventionRefusee"];
@@ -2345,7 +2419,6 @@ export interface operations {
             };
             400: components["responses"]["RequeteInvalide"];
             401: components["responses"]["NonAuthentifie"];
-            403: components["responses"]["AccesRefuse"];
             404: components["responses"]["Introuvable"];
             415: components["responses"]["FormatNonSupporte"];
         };
@@ -2524,7 +2597,6 @@ export interface operations {
                 };
             };
             401: components["responses"]["NonAuthentifie"];
-            403: components["responses"]["AccesRefuse"];
             404: components["responses"]["Introuvable"];
         };
     };

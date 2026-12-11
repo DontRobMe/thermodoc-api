@@ -2,7 +2,7 @@
 extends: ["spectral:oas"]
 
 rules:
-  # Règle du cours (journée 2, diapo 41)
+  # Chemins en minuscules, avec des tirets
   path-kebab-case:
     description: Les chemins sont en minuscules, avec des tirets
     severity: error
@@ -12,7 +12,7 @@ rules:
       functionOptions:
         match: "^(/([a-z0-9-]+|\\{[a-z_]+\\}))+$"
 
-  # Règle maison : l'erreur que Spectral ne voit pas seul (diapo 31, erreur n°5)
+  # Les erreurs sont toujours en problem+json (non vérifié par les règles de base de Spectral)
   erreurs-en-problem-json:
     description: Toute réponse 4xx ou 5xx est en application/problem+json (RFC 9457)
     message: "{{description}} : {{path}}"
@@ -24,7 +24,7 @@ rules:
       - field: "application/json"
         function: falsy
 
-  # Règle maison : une création annonce l'adresse de la ressource créée
+  # Une création annonce l'adresse de la ressource créée
   creation-avec-location:
     description: Une réponse 201 décrit l'en-tête Location
     severity: error
@@ -33,7 +33,7 @@ rules:
       field: "headers.Location"
       function: truthy
 
-  # Règle maison : chaque corps de requête a au moins un exemple
+  # Chaque corps de requête a au moins un exemple
   corps-avec-exemple:
     description: Chaque corps de requête a un exemple (affiché par la doc, renvoyé par le mock)
     severity: warn
